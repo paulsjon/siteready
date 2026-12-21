@@ -1,0 +1,47 @@
+# SiteReady v1 data model (step 6, draft 2, 2026-12-21)
+
+Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supabase). Access rules are row-level security (RLS) plus triggers; the UI never decides access. Metadata only: no documents, no patient data.
+
+## Enums
+- `account_status`: pending, active
+- `study_status`: feasibility, start_up, active, close_out, archived
+- `study_role`: crc, pi, study_staff, pharmacist, site_monitor, site_qm, sponsor_cra
+- `record_class`: shared_study, shared_ip, personal
+- `signoff_kind`: owner, delegation_creator, delegation_member, delegation_approver, ip_closure
+
+## Tables
+| Table | Key columns | Notes |
+|---|---|---|
+| `profiles` | `id` (= auth user), `display_name`, `status`, `is_crc_lead` | Created by trigger on sign-up with status pending. Only the CRC lead changes status or `is_crc_lead`. |
+| `studies` | `id`, `code`, `title`, `status`, `created_by` | Created by the CRC lead only (T18). Archived = read-only for all (T25). |
+| `memberships` | `study_id`, `user_id`, `role`, `added_by` | One row per person and study. CRC lead adds the study CRC; the study CRC adds everyone else (T24). Nobody changes their own row (T15). |
+| `record_types` | `code`, `name`, `tmf_ref`, `class`, `default_tier`, `default_needs_signoff` | Seeded reference list (the 21 v1 types). Read-only for everyone. |
+| `validity_rules` | `study_id`, `record_type`, `required_in study_status[]`, `validity_days`, `tier` (1–3), `needs_signoff` | Seeded from `record_types` when a study is created; CRC edits per study. |
+| `records` | `id`, `study_id`, `record_type`, `owner_id` (personal only), `version_label`, `protocol_record_id` (protocol training only: the protocol version trained on), `effective_on`, `expires_on`, `storage_location`, `state` (e.g. excursion open/closed), `supersedes_id`, `is_current`, `created_by`, `created_at` | Append-only: a change is a new row that supersedes the old one (trigger flips `is_current`). Class decides who may insert: CRC for shared study and personal, pharmacist for IP (T11, T12, T19). |
+| `signoffs` | `id`, `record_id`, `signer_id`, `kind`, `signed_at`, `voided_at` | Insert only, by the person signing; trigger checks the rule (owner, delegation order CRC → member → PI, pharmacist for IP closure). New record version voids sign-offs of the old one (T14, T20–T22). |
+| `readiness_signoffs` | `id`, `study_id`, `signed_by`, `signed_at`, `voided_at` | PI only (T10). Voided by any later record change in the study. |
+| `internal_checks` | `id`, `record_id`, `checked_by`, `checked_at`, `note` | Site monitor (not own records) and site QM (site monitor's records) insert (T16, T17). Never readable by CRA, study staff or pharmacist (T04, T08). |
+
+## Helper functions (SQL, `security definer`, `stable`, fixed `search_path`)
+- `app.my_role(study uuid) returns study_role` – caller's role in that study, or null
+- `app.is_active()` – caller's profile is active
+- `app.is_crc_lead()` – caller is the site CRC lead
+- `app.is_archived(study uuid)`
+- `app.can_see_internal(study uuid)` – crc, pi, site_monitor, site_qm, or CRC lead
+
+## RLS outline (all tables RLS on; no DELETE policy anywhere = T13)
+- Read: `app.is_active()` and (`app.my_role(study)` is not null, or `app.is_crc_lead()` for read-only oversight, T23).
+- Personal records: owner, crc, pi, site_monitor, site_qm, sponsor_cra read; study_staff and pharmacist only their own (T07).
+- Internal checks: `app.can_see_internal(study)` only.
+- Writes: per access matrix; every write policy also requires `not app.is_archived(study)` (T25).
+- `sponsor_cra`: select policies only (T05, T06).
+
+## Readiness view
+`readiness_items` (security invoker): one row per required record for the study's current status, with state missing / outdated / unsigned / expiring / ok, tier and lost weight. `readiness_summary`: weighted figure, gap count, critical-gap flag (spec, risk weighting).
+
+## Tests (pgTAP, `supabase/tests/database/`)
+One file per acceptance check, each test named with its T-number or AC name: `ac1_signup.test.sql` (T01, T02, T18), `ac2_setup.test.sql` (T15, T23, T24), `ac3_records.test.sql` (T11, T12, T13, T19), `ac4_board.test.sql` (AC4-board, AC4-weighting), `ac5_signoffs.test.sql` (T09, T10, T14, T20, T21, T22), `ac6_checks.test.sql` (T08, T16, T17), `ac7_cra.test.sql` (T03–T07), `ac8_lifecycle.test.sql` (AC8-closeout, T25). Shared fixture: invented site, two studies, one user per role, set as the caller via `request.jwt.claims`.
+
+## Decisions (2026-12-21, Claude's assumptions, Jon may revise)
+1. IP excursions are a record type with `state` open/closed.
+2. Protocol training links to the protocol record it covers (`protocol_record_id`); it is outdated when that record is no longer current.

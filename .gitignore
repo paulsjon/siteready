@@ -6,3 +6,5 @@ dist/
 .DS_Store
 ._*
 supabase/.temp/
+CLAUDE.local.md
+.claude/settings.local.json
