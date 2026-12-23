@@ -297,8 +297,8 @@ select tests.authenticate_as('crc');
 -- ---------------------------------------------------------------------------
 -- AC3-single: at most one current record per single-instance type.
 -- ---------------------------------------------------------------------------
-select throws_ok($$insert into public.records (study_id, record_type, version_label)
-                   values (tests.study_id('NB-101'), 'ethics_approval', 'ethics-x')$$,
+select throws_ok($$insert into public.records (study_id, record_type, version_label, protocol_record_id)
+                   values (tests.study_id('NB-101'), 'ethics_approval', 'ethics-x', tests.record_id('protocol', 'v2'))$$,
   '23505', null, 'AC3-single: a second current ethics approval is refused');
 select throws_ok($$insert into public.records (study_id, record_type, version_label, owner_id)
                    values (tests.study_id('NB-101'), 'cv', 'cv-x', tests.user_id('study_staff'))$$,

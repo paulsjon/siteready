@@ -205,6 +205,7 @@ declare
   u_nurse      uuid := tests.user_id('study_staff');
   u_pharmacist uuid := tests.user_id('pharmacist');
   r_v1         uuid;
+  r_v2         uuid;
 begin
   -- Protocol v1, then v2 superseding it.
   insert into public.records (study_id, record_type, version_label, effective_on, storage_location, created_by)
@@ -212,13 +213,15 @@ begin
   returning id into r_v1;
 
   insert into public.records (study_id, record_type, version_label, effective_on, storage_location, supersedes_id, created_by)
-  values (s_a, 'protocol', 'v2', current_date - 30, 'ISF binder 1, tab 2 (fictional)', r_v1, u_crc);
+  values (s_a, 'protocol', 'v2', current_date - 30, 'ISF binder 1, tab 2 (fictional)', r_v1, u_crc)
+  returning id into r_v2;
 
   -- Touches no row once the schema's supersede trigger exists.
   update public.records set is_current = false where id = r_v1 and is_current;
 
-  insert into public.records (study_id, record_type, version_label, effective_on, expires_on, storage_location, created_by)
-  values (s_a, 'ethics_approval', 'ethics-1', current_date - 25, current_date + 340, 'ISF binder 1, tab 4 (fictional)', u_crc);
+  -- Ethics approval of the current protocol version.
+  insert into public.records (study_id, record_type, version_label, protocol_record_id, effective_on, expires_on, storage_location, created_by)
+  values (s_a, 'ethics_approval', 'ethics-1', r_v2, current_date - 25, current_date + 340, 'ISF binder 1, tab 4 (fictional)', u_crc);
 
   -- Personal records, entered by the CRC.
   insert into public.records (study_id, record_type, owner_id, version_label, effective_on, expires_on, storage_location, created_by) values
@@ -236,21 +239,101 @@ begin
 end;
 $$;
 
+-- Study NB-404 for the readiness board. Everything is invented. Call after
+-- tests.seed_northbridge(), inside the test's transaction. Runs as postgres.
+-- Rebuilds the worked example of docs/spec.md: 20 required items, total weight 40
+-- (personal: 4 members x CV 2, GCP 2, protocol training 3 = 28; shared: 8 items = 12).
+-- Everything is present, valid and signed, except:
+--   ethics approval missing, the nurse trained on the previous protocol version,
+--   the PI's CV unsigned, the pharmacist's GCP certificate ending in 20 days.
+create or replace function tests.seed_board()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  u_lead  uuid := tests.user_id('crc_lead');
+  u_crc   uuid := tests.user_id('crc');
+  u_pharm uuid := tests.user_id('pharmacist');
+  s       uuid;
+  r_v2    uuid;
+  r_v3    uuid;
+  handle  text;
+  u       uuid;
+begin
+  insert into public.studies (code, title, status, created_by)
+  values ('NB-404', 'Northbridge CRU: readiness board example (fictional)', 'start_up', u_lead)
+  returning id into s;
+
+  -- Four members with personal records; the site QM and the sponsor CRA add no items.
+  insert into public.memberships (study_id, user_id, role, added_by) values
+    (s, u_crc,                        'crc',         u_lead),
+    (s, tests.user_id('pi'),          'pi',          u_crc),
+    (s, tests.user_id('study_staff'), 'study_staff', u_crc),
+    (s, u_pharm,                      'pharmacist',  u_crc),
+    (s, tests.user_id('site_qm'),     'site_qm',     u_crc),
+    (s, tests.user_id('sponsor_cra'), 'sponsor_cra', u_crc);
+
+  -- The CRC's adjustments that bring the example to 20 items and weight 40.
+  update public.validity_rules set required_in = '{}'
+  where study_id = s and record_type = 'delegation_entry';
+  update public.validity_rules set tier = 1
+  where study_id = s and record_type in ('contract', 'source_template');
+  update public.validity_rules set tier = 1, required_in = '{start_up,active,close_out}'
+  where study_id = s and record_type = 'ip_storage_log';
+
+  -- Protocol v2, superseded by v3.
+  insert into public.records (study_id, record_type, version_label, effective_on, created_by)
+  values (s, 'protocol', 'b-v2', current_date - 200, u_crc)
+  returning id into r_v2;
+  insert into public.records (study_id, record_type, version_label, effective_on, supersedes_id, created_by)
+  values (s, 'protocol', 'b-v3', current_date - 20, r_v2, u_crc)
+  returning id into r_v3;
+
+  -- The other shared records, except the ethics approval.
+  insert into public.records (study_id, record_type, version_label, effective_on, created_by) values
+    (s, 'confidentiality_agreement', 'b-nda',         current_date - 220, u_crc),
+    (s, 'feasibility',               'b-feasibility', current_date - 210, u_crc),
+    (s, 'contract',                  'b-contract',    current_date - 190, u_crc),
+    (s, 'source_template',           'b-source',      current_date - 180, u_crc),
+    (s, 'ip_handling_instructions',  'b-ip-handling', current_date - 170, u_pharm),
+    (s, 'ip_storage_log',            'b-ip-storage',  current_date - 160, u_pharm);
+
+  -- Personal records, labelled b-<handle>-cv, -gcp and -training.
+  foreach handle in array array['crc', 'pi', 'study_staff', 'pharmacist'] loop
+    u := tests.user_id(handle);
+    insert into public.records (study_id, record_type, version_label, owner_id, protocol_record_id, effective_on, expires_on, created_by) values
+      (s, 'cv',                'b-' || handle || '-cv',       u, null, current_date - 150, null, u_crc),
+      (s, 'gcp_training',      'b-' || handle || '-gcp',      u, null, current_date - 150,
+         current_date + case when handle = 'pharmacist' then 20 else 500 end, u_crc),
+      (s, 'protocol_training', 'b-' || handle || '-training', u,
+         case when handle = 'study_staff' then r_v2 else r_v3 end, current_date - 15, null, u_crc);
+  end loop;
+
+  insert into public.signoffs (record_id, signer_id, kind)
+  select r.id, r.owner_id, 'owner'
+  from public.records r
+  where r.study_id = s and r.owner_id is not null and r.version_label <> 'b-pi-cv';
+end;
+$$;
+
 -- Callable while the session role is switched; the writers stay postgres-only.
 grant usage on schema tests to anon, authenticated;
 grant execute on all functions in schema tests to anon, authenticated;
 revoke execute on function tests.create_user(text, text) from public, anon, authenticated;
 revoke execute on function tests.seed_northbridge() from public, anon, authenticated;
 revoke execute on function tests.seed_records() from public, anon, authenticated;
+revoke execute on function tests.seed_board() from public, anon, authenticated;
 
 begin;
-select plan(7);
+select plan(8);
 select has_function('tests', 'user_id',              array['text'], 'SETUP: tests.user_id exists');
 select has_function('tests', 'authenticate_as',      array['text'], 'SETUP: tests.authenticate_as exists');
 select has_function('tests', 'authenticate_as_anon',                'SETUP: tests.authenticate_as_anon exists');
 select has_function('tests', 'clear_authentication',                'SETUP: tests.clear_authentication exists');
 select has_function('tests', 'seed_northbridge',                    'SETUP: tests.seed_northbridge exists');
 select has_function('tests', 'seed_records',                        'SETUP: tests.seed_records exists');
+select has_function('tests', 'seed_board',                          'SETUP: tests.seed_board exists');
 select has_function('tests', 'record_id',    array['text', 'text'], 'SETUP: tests.record_id exists');
 select * from finish();
 rollback;
