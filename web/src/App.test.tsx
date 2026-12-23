@@ -5,33 +5,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { fake, resetFake } from './test/fakeSupabase';
 
 type Profile = { id: string; display_name: string; status: 'pending' | 'active'; is_crc_lead: boolean };
 
-// Stand-in for the Supabase client: one signed-in user with a profile, or nobody.
-const fake = vi.hoisted(() => ({
-  profile: null as unknown,
-  signUp: vi.fn(),
-}));
-
-vi.mock('./lib/supabase', () => ({
-  supabase: {
-    auth: {
-      onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
-        const profile = fake.profile as { id: string } | null;
-        queueMicrotask(() => callback('INITIAL_SESSION', profile ? { user: { id: profile.id } } : null));
-        return { data: { subscription: { unsubscribe: () => {} } } };
-      },
-      signUp: fake.signUp,
-    },
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: fake.profile, error: null }) }) }),
-    }),
-  },
-}));
+vi.mock('./lib/supabase', async () => ({ supabase: (await import('./test/fakeSupabase')).supabase }));
 
 function openApp(path: string, profile: Profile | null) {
-  fake.profile = profile;
+  fake.userId = profile?.id ?? null;
+  fake.tables = { profiles: profile ? [profile] : [] };
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -39,10 +21,7 @@ function openApp(path: string, profile: Profile | null) {
   );
 }
 
-beforeEach(() => {
-  fake.signUp.mockReset();
-  fake.signUp.mockResolvedValue({ data: { user: { id: 'u1' }, session: null }, error: null });
-});
+beforeEach(resetFake);
 afterEach(cleanup);
 
 test('AC1: pending user sees the pending page and no navigation', async () => {
