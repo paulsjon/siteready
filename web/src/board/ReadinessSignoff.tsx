@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import type { Study } from '../study/loadStudies';
 import { dateLabel, gapsLabel, percentLabel } from './labels';
-import { type BoardData, signReadiness, type Study } from './loadBoard';
+import { type BoardData, signReadiness } from './loadBoard';
 
 type Props = { study: Study; board: BoardData; reload: () => Promise<boolean> };
 

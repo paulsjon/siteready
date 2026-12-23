@@ -1,12 +1,11 @@
-// All database access of the readiness board. The database decides which rows come back and
-// who may sign; nothing here checks rights.
+// Database access of the readiness board. The database decides which rows come back and who
+// may sign or check; nothing here checks rights.
+import { dbMessage } from '../lib/dbMessage';
 import { supabase } from '../lib/supabase';
+import { loadNames, loadRole, read, type Study, type StudyRole, type StudyStatus } from '../study/loadStudies';
 
-export type StudyStatus = 'feasibility' | 'start_up' | 'active' | 'close_out' | 'archived';
-export type StudyRole = 'crc' | 'pi' | 'study_staff' | 'pharmacist' | 'site_monitor' | 'site_qm' | 'sponsor_cra';
 export type ItemState = 'missing' | 'outdated' | 'unsigned' | 'open' | 'expiring' | 'ok';
 
-export type Study = { id: string; code: string; title: string; status: StudyStatus };
 export type Summary = { readiness_pct: number; gap_count: number; critical_gap: boolean };
 export type Item = { record: string; person: string | null; tier: number; state: ItemState; lost_weight: number };
 export type Signoff = { signer: string; signed_at: string; voided_at: string | null };
@@ -14,6 +13,7 @@ export type Check = {
   record_id: string;
   record: string;
   person: string | null;
+  own: boolean; // a record of the signed-in user
   version_label: string | null;
   checker: string | null;
   checked_at: string | null;
@@ -28,16 +28,6 @@ export type BoardData = {
   checks: Check[]; // empty for everyone who may not see internal checks
 };
 
-async function read<T>(query: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as T;
-}
-
-export function loadStudies() {
-  return read<Study[]>(supabase.from('studies').select('id, code, title, status').order('code'));
-}
-
 type ItemRow = { record_type: string; owner_id: string | null; tier: number; state: ItemState; lost_weight: number };
 type SignoffRow = { signed_by: string; signed_at: string; voided_at: string | null };
 type CheckRow = {
@@ -50,60 +40,67 @@ type CheckRow = {
   note: string | null;
 };
 
-export async function loadBoard(studyId: string, userId: string): Promise<BoardData> {
-  const [membership, types, summary, items, signoffs, checks] = await Promise.all([
-    read<{ role: StudyRole } | null>(
-      supabase.from('memberships').select('role').eq('study_id', studyId).eq('user_id', userId).maybeSingle(),
-    ),
+export async function loadBoard(study: Study, userId: string): Promise<BoardData> {
+  const [role, types, summary, items, signoffs, checks, rules] = await Promise.all([
+    loadRole(study.id, userId),
     read<{ code: string; name: string }[]>(supabase.from('record_types').select('code, name')),
     read<Summary | null>(
-      supabase.from('readiness_summary').select('readiness_pct, gap_count, critical_gap').eq('study_id', studyId).maybeSingle(),
+      supabase.from('readiness_summary').select('readiness_pct, gap_count, critical_gap').eq('study_id', study.id).maybeSingle(),
     ),
     read<ItemRow[]>(
-      supabase.from('readiness_items').select('record_type, owner_id, tier, state, lost_weight').eq('study_id', studyId),
+      supabase.from('readiness_items').select('record_type, owner_id, tier, state, lost_weight').eq('study_id', study.id),
     ),
     read<SignoffRow[]>(
       supabase
         .from('readiness_signoffs')
         .select('signed_by, signed_at, voided_at')
-        .eq('study_id', studyId)
+        .eq('study_id', study.id)
         .order('signed_at', { ascending: false }),
     ),
     read<CheckRow[]>(
       supabase
         .from('internal_check_panel')
         .select('record_id, record_type, owner_id, version_label, checked_by, checked_at, note')
-        .eq('study_id', studyId),
+        .eq('study_id', study.id),
+    ),
+    read<{ record_type: string; required_in: StudyStatus[] }[]>(
+      supabase.from('validity_rules').select('record_type, required_in').eq('study_id', study.id),
     ),
   ]);
 
   const latest = signoffs.find((s) => !s.voided_at) ?? signoffs[0];
-  const ids = [...items.map((i) => i.owner_id), ...checks.flatMap((c) => [c.owner_id, c.checked_by]), latest?.signed_by];
-  const people = await read<{ id: string; display_name: string }[]>(
-    supabase
-      .from('profiles')
-      .select('id, display_name')
-      .in('id', [...new Set(ids.filter((id) => id != null))]),
-  );
-
-  const names = new Map(people.map((p) => [p.id, p.display_name]));
+  const nameOf = await loadNames([
+    ...items.map((i) => i.owner_id),
+    ...checks.flatMap((c) => [c.owner_id, c.checked_by]),
+    latest?.signed_by,
+  ]);
   const typeNames = new Map(types.map((t) => [t.code, t.name]));
-  const nameOf = (id: string) => names.get(id) ?? 'Name not available';
   const recordOf = (code: string) => typeNames.get(code) ?? code;
 
+  // Return and destruction are one item. If neither exists, the database reports the return;
+  // where the study also accepts a destruction certificate, the item says so.
+  const destructionCounts = rules.some((r) => r.record_type === 'ip_destruction' && r.required_in.includes(study.status));
+  const itemName = ({ record_type, state }: ItemRow) =>
+    record_type === 'ip_return' && state === 'missing' && destructionCounts
+      ? 'IP return or destruction'
+      : recordOf(record_type);
+
   return {
-    role: membership?.role ?? null,
+    role,
     summary,
-    items: items.map(({ record_type, owner_id, ...item }) => ({
-      ...item,
-      record: recordOf(record_type),
-      person: owner_id && nameOf(owner_id),
+    items: items.map((row) => ({
+      record: itemName(row),
+      person: row.owner_id && nameOf(row.owner_id),
+      tier: row.tier,
+      state: row.state,
+      lost_weight: row.lost_weight,
     })),
     signoff: latest ? { signer: nameOf(latest.signed_by), signed_at: latest.signed_at, voided_at: latest.voided_at } : null,
     checks: checks.map(({ record_type, owner_id, checked_by, ...check }) => ({
       ...check,
       record: recordOf(record_type),
       person: owner_id && nameOf(owner_id),
+      own: owner_id === userId,
       checker: checked_by && nameOf(checked_by),
     })),
   };
@@ -112,10 +109,19 @@ export async function loadBoard(studyId: string, userId: string): Promise<BoardD
 // Signs study readiness as the signed-in user. Returns a message if it did not work.
 export async function signReadiness(studyId: string): Promise<string | null> {
   const { error } = await supabase.from('readiness_signoffs').insert({ study_id: studyId });
-  if (!error) return null;
-  if (error.code === '42501') {
-    return 'The database refused the signature. Only the PI of this study can sign, and only while it is not archived.';
-  }
-  if (error.code === '23505') return 'You have already signed the readiness of this study.';
-  return 'The signature was not saved. Try again in a moment.';
+  return error && dbMessage(error, 'Only the PI of this study can sign, and only while it is not archived.');
+}
+
+// Records an internal check as the signed-in user. Returns a message if it did not work.
+export async function markChecked(recordId: string, note: string, role: StudyRole | null): Promise<string | null> {
+  const { error } = await supabase.from('internal_checks').insert({ record_id: recordId, note: note.trim() || null });
+  return (
+    error &&
+    dbMessage(
+      error,
+      role === 'site_qm'
+        ? "The site QM checks only the site monitor's records, and only while the study is not archived."
+        : 'Only the site monitor and the site QM record checks, never on their own records and only while the study is not archived.',
+    )
+  );
 }
