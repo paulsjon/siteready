@@ -10,7 +10,7 @@
 --   2. The CRC lead cannot make themselves study CRC.
 --   3. Adding a `crc` is the CRC lead's only membership write.
 begin;
-select plan(94);
+select plan(95);
 
 select tests.seed_northbridge();
 
@@ -368,6 +368,15 @@ select results_eq(
   $$select user_id, role::text, added_by from public.memberships where study_id = tests.study_id('NB-303')$$,
   $$values (tests.user_id('new_crc'), 'crc'::text, tests.user_id('crc_lead'))$$,
   'T24 (effect): the CRC added by the CRC lead is the only member of NB-303');
+
+-- A study can have two CRCs (the CRC lead adds them); neither may demote the other.
+-- Setup as postgres: a second CRC in NB-101.
+insert into public.memberships (study_id, user_id, role, added_by)
+values (tests.study_id('NB-101'), tests.user_id('new_crc'), 'crc', tests.user_id('crc_lead'));
+select tests.authenticate_as('crc');
+select throws_ok($$update public.memberships set role = 'study_staff'
+                   where study_id = tests.study_id('NB-101') and user_id = tests.user_id('new_crc')$$,
+  '42501', null, 'T24: study CRC cannot demote a second CRC');
 
 -- ---------------------------------------------------------------------------
 -- AC2-status: only the study CRC changes the study status.

@@ -24,6 +24,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 
 ## Helper functions (SQL, `security definer`, `stable`, fixed `search_path`)
 - `app.my_role(study uuid) returns study_role` – caller's role in that study, or null
+- `app.member_role(study uuid, member uuid) returns study_role` – that person's stored role in the study, or null; lets update checks see the role before the change
 - `app.is_active()` – caller's profile is active
 - `app.is_crc_lead()` – caller is the site CRC lead
 - `app.is_archived(study uuid)`
