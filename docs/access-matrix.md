@@ -31,7 +31,7 @@ R = read, C = create, U = update (new version), S = sign off, K = record an inte
 |---|---|---|---|---|---|---|---|
 | Shared study records | R C U | R | R | R | R | R | R |
 | Shared IP records | R | R | R | R C U S (closure) | R | R | R |
-| Own personal records | R S | R S | R S | R S | R S | R S | – (has none) |
+| Own personal records | R C U S | R S | R S | R S | R S | R S | – (has none) |
 | Others' personal records | R C U | R | – | – | R | R | R |
 | Delegation-log entry | R C U S (creator) | R S (approver) | R S (acknowledges own entry) | R S (acknowledges own entry) | R S (acknowledges own entry) | R S (acknowledges own entry) | R |
 | PI readiness sign-off | R | R S | R | R | R | R | R |
@@ -86,6 +86,7 @@ Non-members, pending users and anonymous visitors: – everywhere (they may read
 7. The CRC lead reads all studies at the site (oversight, read-only).
 8. The study CRC assigns the other team members of the study.
 9. An archived study is read-only for everyone (step 4).
+10. The study CRC may create and update their own personal records (R C U S); otherwise nobody could enter them in a study with one CRC (2026-12-23).
 
 ## Open questions
 None for step 3.

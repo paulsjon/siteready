@@ -169,18 +169,88 @@ begin
 end;
 $$;
 
+-- Looks up a fixture record by type and version label. Labels are unique per type in the
+-- fixture; `strict` raises if a test makes one ambiguous.
+create or replace function tests.record_id(type_code text, label text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  rid uuid;
+begin
+  select r.id into strict rid
+  from public.records r
+  where r.record_type = type_code and r.version_label = label;
+  return rid;
+exception
+  when no_data_found then
+    raise exception 'tests.record_id: unknown fixture record % %', type_code, label;
+end;
+$$;
+
+-- Records for study NB-101. Everything is invented. Call after tests.seed_northbridge(),
+-- inside the test's transaction. Runs as postgres. The nurse is the `study_staff` user.
+-- Dates are relative to today, so the fixture does not expire as time passes.
+create or replace function tests.seed_records()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  s_a          uuid := tests.study_id('NB-101');
+  u_crc        uuid := tests.user_id('crc');
+  u_nurse      uuid := tests.user_id('study_staff');
+  u_pharmacist uuid := tests.user_id('pharmacist');
+  r_v1         uuid;
+begin
+  -- Protocol v1, then v2 superseding it.
+  insert into public.records (study_id, record_type, version_label, effective_on, storage_location, created_by)
+  values (s_a, 'protocol', 'v1', current_date - 300, 'ISF binder 1, tab 2 (fictional)', u_crc)
+  returning id into r_v1;
+
+  insert into public.records (study_id, record_type, version_label, effective_on, storage_location, supersedes_id, created_by)
+  values (s_a, 'protocol', 'v2', current_date - 30, 'ISF binder 1, tab 2 (fictional)', r_v1, u_crc);
+
+  -- Touches no row once the schema's supersede trigger exists.
+  update public.records set is_current = false where id = r_v1 and is_current;
+
+  insert into public.records (study_id, record_type, version_label, effective_on, expires_on, storage_location, created_by)
+  values (s_a, 'ethics_approval', 'ethics-1', current_date - 25, current_date + 340, 'ISF binder 1, tab 4 (fictional)', u_crc);
+
+  -- Personal records, entered by the CRC.
+  insert into public.records (study_id, record_type, owner_id, version_label, effective_on, expires_on, storage_location, created_by) values
+    (s_a, 'cv',           u_nurse,      'nurse-cv-1',      current_date - 200, null,               'ISF binder 2, tab 1 (fictional)', u_crc),
+    (s_a, 'gcp_training', u_nurse,      'nurse-gcp-1',     current_date - 200, current_date + 530, 'ISF binder 2, tab 3 (fictional)', u_crc),
+    (s_a, 'cv',           u_pharmacist, 'pharmacist-cv-1', current_date - 180, null,               'ISF binder 2, tab 1 (fictional)', u_crc);
+
+  -- The nurse is trained on protocol v1 only, which v2 has superseded.
+  insert into public.records (study_id, record_type, owner_id, version_label, protocol_record_id, effective_on, storage_location, created_by)
+  values (s_a, 'protocol_training', u_nurse, 'nurse-training-1', r_v1, current_date - 190, 'ISF binder 2, tab 5 (fictional)', u_crc);
+
+  -- IP record, entered by the pharmacist.
+  insert into public.records (study_id, record_type, version_label, effective_on, storage_location, created_by)
+  values (s_a, 'ip_shipment_receipt', 'shipment-1', current_date - 20, 'Pharmacy file, tab 1 (fictional)', u_pharmacist);
+end;
+$$;
+
 -- Callable while the session role is switched; the writers stay postgres-only.
 grant usage on schema tests to anon, authenticated;
 grant execute on all functions in schema tests to anon, authenticated;
 revoke execute on function tests.create_user(text, text) from public, anon, authenticated;
 revoke execute on function tests.seed_northbridge() from public, anon, authenticated;
+revoke execute on function tests.seed_records() from public, anon, authenticated;
 
 begin;
-select plan(5);
+select plan(7);
 select has_function('tests', 'user_id',              array['text'], 'SETUP: tests.user_id exists');
 select has_function('tests', 'authenticate_as',      array['text'], 'SETUP: tests.authenticate_as exists');
 select has_function('tests', 'authenticate_as_anon',                'SETUP: tests.authenticate_as_anon exists');
 select has_function('tests', 'clear_authentication',                'SETUP: tests.clear_authentication exists');
 select has_function('tests', 'seed_northbridge',                    'SETUP: tests.seed_northbridge exists');
+select has_function('tests', 'seed_records',                        'SETUP: tests.seed_records exists');
+select has_function('tests', 'record_id',    array['text', 'text'], 'SETUP: tests.record_id exists');
 select * from finish();
 rollback;

@@ -1,14 +1,16 @@
 -- AC1 Sign-up: T01, T02, T18 (docs/spec.md, docs/access-matrix.md).
 -- Expected to fail until the schema slice lands (tests first).
 begin;
-select plan(39);
+select plan(40);
 
 select tests.seed_northbridge();
+select tests.seed_records();
 
 -- Preconditions as postgres, so the "no rows" checks below are not vacuous.
 select isnt_empty($$select 1 from public.studies$$,      'T02: precondition - fixture has studies');
 select isnt_empty($$select 1 from public.memberships$$,  'T02: precondition - fixture has memberships');
 select isnt_empty($$select 1 from public.record_types$$, 'T02: precondition - record types are seeded');
+select isnt_empty($$select 1 from public.records$$,      'T02: precondition - fixture has records');
 
 -- T01: anonymous visitor is refused every app table and view (no grants to anon).
 select tests.authenticate_as_anon();
