@@ -15,11 +15,14 @@ Only `supabase test db` executes files here, so `tests.*` never reaches a hosted
 - `tests.clear_authentication()` – back to `postgres`, for setup and preconditions only (never for an access assertion).
 - `tests.user_id('<handle>')`, `tests.study_id('<code>')`, `tests.record_id('<type>', '<version label>')` – fixture lookups.
 - `tests.seed_records()` – records for NB-101; call after `tests.seed_northbridge()`, as `postgres`.
+- `tests.seed_board()` – study NB-404 with its records and sign-offs; call after `tests.seed_northbridge()`, as `postgres`.
 
 ## Fixture (all invented)
 Site: Northbridge Clinical Research Unit. Handles: `crc_lead`, `crc`, `pi`, `study_staff`, `pharmacist`, `site_monitor`, `site_qm`, `sponsor_cra` (study NB-101, active), `crc_b` (study NB-202, start-up, only), `pending` (no access). Emails are `<handle>@northbridge.invalid`.
 
-Records in NB-101, by version label (`tests.seed_records()`): protocol `v1` (superseded) and `v2`, `ethics-1`, `nurse-cv-1`, `nurse-gcp-1`, `nurse-training-1` (on protocol v1), `pharmacist-cv-1`, `shipment-1`. The nurse is `study_staff`.
+Records in NB-101, by version label (`tests.seed_records()`): protocol `v1` (superseded) and `v2`, `ethics-1` (for protocol v2), `nurse-cv-1`, `nurse-gcp-1`, `nurse-training-1` (on protocol v1), `pharmacist-cv-1`, `shipment-1`. The nurse is `study_staff`.
+
+Study NB-404 (`tests.seed_board()`, start-up) rebuilds the worked example of `docs/spec.md`: 20 required items, total weight 40, readiness 82.5 %, 3 gaps, critical flag on. Its version labels start with `b-`, personal ones are `b-<handle>-cv`, `-gcp` and `-training`. Missing: ethics approval; outdated: the nurse's training (on `b-v2`, current is `b-v3`); unsigned: the PI's CV; expiring: the pharmacist's GCP certificate.
 
 ## Assumptions the schema must meet
 - App tables, views and enums live in `public`; the sign-up trigger on `auth.users` creates a `pending` profile.

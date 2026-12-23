@@ -13,7 +13,7 @@ One screen of slack under the rubric's maximum of five.
 ## Rules the screens rely on
 - **Required:** each record type has a validity rule set by the CRC: in which study statuses it is required, whether it needs an owner sign-off, and how long it stays valid (none, or a period).
 - **Missing:** required for the current status and no current version.
-- **Outdated:** superseded, past its validity, or protocol training on an older protocol version than the current one.
+- **Outdated:** superseded, past its validity, or protocol training or an ethics approval linked to a protocol version that is no longer current.
 - **Expiring:** valid, but its validity ends within 30 days.
 - **Readiness figure:** risk-weighted, see below.
 - **Archived:** once a study is archived, nobody can change anything in it (T25).
