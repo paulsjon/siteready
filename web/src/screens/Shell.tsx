@@ -1,15 +1,17 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { type Profile, signOut } from '../auth/useAccount';
 
 export function Shell({ profile }: { profile: Profile }) {
+  // Keeps the chosen study (`?study=…`) when changing the screen.
+  const { search } = useLocation();
   return (
     <>
       <header className="topbar">
         <strong>SiteReady</strong>
         <nav aria-label="Main">
-          <NavLink to="/board">Board</NavLink>
-          <NavLink to="/records">Records</NavLink>
-          <NavLink to="/team">Team</NavLink>
+          <NavLink to={`/board${search}`}>Board</NavLink>
+          <NavLink to={`/records${search}`}>Records</NavLink>
+          <NavLink to={`/team${search}`}>Team</NavLink>
           {/* Convenience only: the database refuses admin actions by anyone else. */}
           {profile.is_crc_lead && <NavLink to="/admin">Admin</NavLink>}
         </nav>

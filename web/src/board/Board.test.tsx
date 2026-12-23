@@ -16,6 +16,7 @@ const people = {
   study_staff: 'Ines Calder',
   pharmacist: 'Rupert Haldane',
   site_monitor: 'Lena Ostrowski',
+  site_qm: 'Felix Amberg',
   sponsor_cra: 'Priya Talwar',
 };
 type Role = keyof typeof people;
@@ -39,7 +40,7 @@ const check = (record_id: string, record_type: string, owner: Role | null, check
 // Signs a member of study A in and gives the app the rows that member can read.
 function openBoard(role: Role, path = '/board') {
   const personal = role === 'study_staff' || role === 'pharmacist';
-  const internal = role === 'crc' || role === 'pi' || role === 'site_monitor';
+  const internal = role === 'crc' || role === 'pi' || role === 'site_monitor' || role === 'site_qm';
   fake.userId = `id-${role}`;
   fake.tables = {
     profiles: Object.entries(people).map(([handle, display_name]) => ({
@@ -54,6 +55,7 @@ function openBoard(role: Role, path = '/board') {
       { code: 'ethics_approval', name: 'Ethics approval' },
       { code: 'protocol_training', name: 'Protocol training' },
       { code: 'ip_excursion', name: 'IP temperature excursion' },
+      { code: 'ip_return', name: 'IP return to sponsor' },
     ],
     readiness_summary: [{ study_id: 'id-a', readiness_pct: 86.7, gap_count: 4, critical_gap: true }],
     readiness_items: items.filter((i) => !personal || !i.owner_id || i.owner_id === `id-${role}`),
@@ -224,6 +226,79 @@ test('AC6: CRC sees the check panel with the latest check and who made it', asyn
   expect(protocol![3]).toContain('Lena Ostrowski');
   expect(protocol![3]).toContain('21 Dec 2026');
   expect(protocol![4]).toBe('Matches the binder (fictional)');
+});
+
+test('AC6: site monitor marks a record checked, but not their own', async () => {
+  const user = userEvent.setup();
+  const show = openBoard('site_monitor');
+  fake.tables.internal_check_panel!.push(check('id-r3', 'gcp_training', 'site_monitor', null));
+  show();
+  const panel = await region('Internal checks');
+  const own = within(panel).getByRole('row', { name: /GCP training/ });
+  expect(within(own).queryByRole('button')).toBeNull();
+
+  const cv = within(panel).getByRole('row', { name: /Curriculum vitae/ });
+  await user.click(within(cv).getByRole('button', { name: /Mark checked/ }));
+  expect(fake.onInsert).not.toHaveBeenCalled();
+  await user.type(within(cv).getByLabelText('Note (optional)'), ' Complete (fictional) ');
+  fake.onInsert.mockImplementationOnce((_, sent) => {
+    const row = fake.tables.internal_check_panel!.find((r) => r.record_id === sent.record_id)!;
+    Object.assign(row, { checked_by: 'id-site_monitor', checked_at: '2026-12-23T10:00:00Z', note: sent.note });
+    return null;
+  });
+  await user.click(within(cv).getByRole('button', { name: 'Save check' }));
+
+  expect(await within(cv).findByText(/Lena Ostrowski, 23 Dec 2026/)).toBeTruthy();
+  expect(within(cv).getByText('Complete (fictional)')).toBeTruthy();
+  expect(fake.onInsert).toHaveBeenCalledExactlyOnceWith('internal_checks', { record_id: 'id-r2', note: 'Complete (fictional)' });
+});
+
+test('AC6: only site monitor and site QM see Mark checked; a refusal shows a clear message', async () => {
+  const user = userEvent.setup();
+  for (const role of ['crc', 'pi'] as const) {
+    openBoard(role)();
+    expect(within(await region('Internal checks')).queryByRole('button'), role).toBeNull();
+    cleanup();
+  }
+
+  // The site QM checks personal records only; whose, the database decides.
+  openBoard('site_qm')();
+  const panel = await region('Internal checks');
+  expect(within(panel).getAllByRole('button', { name: /Mark checked/ })).toHaveLength(1);
+  const cv = within(panel).getByRole('row', { name: /Curriculum vitae/ });
+  await user.click(within(cv).getByRole('button', { name: /Mark checked/ }));
+  fake.onInsert.mockReturnValueOnce({ code: '42501', message: 'new row violates row-level security policy' });
+  await user.click(within(cv).getByRole('button', { name: 'Save check' }));
+  expect((await within(cv).findByRole('alert')).textContent).toContain("The site QM checks only the site monitor's records");
+  expect(within(cv).getByText('Not checked')).toBeTruthy();
+
+  // Nobody checks in an archived study.
+  cleanup();
+  const show = openBoard('site_monitor');
+  fake.tables.studies![0]!.status = 'archived';
+  show();
+  expect(within(await region('Internal checks')).queryByRole('button')).toBeNull();
+});
+
+test('AC8: close-out item names IP return or destruction when neither exists', async () => {
+  const show = openBoard('crc');
+  const closeOut = (destructionRequiredIn: string[]) => {
+    fake.tables.studies![0]!.status = 'close_out';
+    fake.tables.readiness_items = [item('ip_return', null, 2, 'missing', 2)];
+    fake.tables.validity_rules = [
+      { study_id: 'id-a', record_type: 'ip_return', required_in: ['close_out'] },
+      { study_id: 'id-a', record_type: 'ip_destruction', required_in: destructionRequiredIn },
+    ];
+  };
+  closeOut(['close_out']);
+  show();
+  expect(within(await region('Gaps')).getByRole('row', { name: /IP return or destruction.*Missing/ })).toBeTruthy();
+
+  // Only the return is required: the item keeps its own name.
+  cleanup();
+  closeOut([]);
+  show();
+  expect(within(await region('Gaps')).getByRole('row', { name: /IP return to sponsor.*Missing/ })).toBeTruthy();
 });
 
 test('AC6: CRA sees no check panel', async () => {

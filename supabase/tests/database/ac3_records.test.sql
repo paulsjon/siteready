@@ -6,12 +6,13 @@
 --   42501  the caller may not write this row, or the new version does not match the
 --          study, record type and owner of the record it supersedes
 --   23514  data rules: owner missing, not allowed, or not a site member of the study;
---          superseding a version that is no longer current
+--          superseding a version that is no longer current; expiring before the
+--          effective date
 --   23505  a second current record of a single-instance type (per study and type, per
 --          owner for personal types). Multi-instance types: ip_shipment_receipt,
 --          ip_excursion, ip_return, ip_destruction
 begin;
-select plan(108);
+select plan(110);
 
 select tests.seed_northbridge();
 select tests.seed_records();
@@ -458,6 +459,15 @@ select results_eq(
     where id = tests.record_id('protocol', 'v2')$$,
   $$values ('v2'::text, current_date - 30, 'ISF binder 1, tab 2 (fictional)'::text)$$,
   'AC3-versions (effect): protocol v2 keeps its version, date and storage location');
+
+-- Dates: a record cannot end before it starts. Two types, so that the checks are independent.
+select tests.authenticate_as('crc');
+select throws_ok($$insert into public.records (study_id, record_type, version_label, effective_on, expires_on)
+                   values (tests.study_id('NB-101'), 'source_template', 'dates-x', current_date, current_date - 1)$$,
+  '23514', null, 'AC3-records: a record cannot expire before its effective date');
+select lives_ok($$insert into public.records (study_id, record_type, version_label, effective_on, expires_on)
+                  values (tests.study_id('NB-101'), 'confidentiality_agreement', 'dates-y', current_date, current_date)$$,
+  'AC3-records: a record may be valid for a single day');
 
 select * from finish();
 rollback;

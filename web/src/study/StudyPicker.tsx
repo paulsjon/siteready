@@ -1,4 +1,4 @@
-import type { Study } from './loadBoard';
+import type { Study } from './loadStudies';
 
 export function StudyPicker({ studies, selected, onSelect }: { studies: Study[]; selected: Study; onSelect: (code: string) => void }) {
   return (

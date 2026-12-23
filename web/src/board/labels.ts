@@ -1,4 +1,5 @@
-import type { ItemState, StudyStatus, Summary } from './loadBoard';
+import type { StudyStatus } from '../study/loadStudies';
+import type { ItemState, Summary } from './loadBoard';
 
 export const stateLabels: Record<ItemState, string> = {
   missing: 'Missing',
@@ -28,3 +29,7 @@ export const percentLabel = (summary: Summary) => `${summary.readiness_pct.toFix
 
 const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 export const dateLabel = (iso: string) => dateTime.format(new Date(iso));
+
+// A day without a time (`yyyy-mm-dd`), the same in every time zone.
+const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+export const dayLabel = (date: string | null) => (date ? day.format(new Date(date)) : '–');
