@@ -87,6 +87,7 @@ Non-members, pending users and anonymous visitors: – everywhere (they may read
 8. The study CRC assigns the other team members of the study.
 9. An archived study is read-only for everyone (step 4). The study status only moves forward (feasibility → start-up → active → close-out → archived), so a study can be archived only from close-out, or from feasibility if it is not pursued; open gaps do not block it (2026-12-23).
 10. The study CRC may create and update their own personal records (R C U S); otherwise nobody could enter them in a study with one CRC (2026-12-23).
+11. Names: an active user reads the names of all members of their studies, whatever the member's account status, so signatures stay attributable (GCP, ALCOA). An active CRC of at least one study also reads the names of all active users, to add members; no other study role does. The CRC lead reads all profiles, pending users only their own (2026-12-23).
 
 ## Open questions
 None for step 3.
