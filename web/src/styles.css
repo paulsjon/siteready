@@ -58,6 +58,11 @@ button.small { padding: 0.25rem 0.6rem; font-size: 0.875rem; }
 h3 { margin: 0; font-size: 1rem; }
 section form { max-width: 32rem; margin-bottom: 1rem; }
 td p { margin: 0 0 0.4rem; }
+fieldset { margin: 1rem 0 0; padding: 0.5rem 1rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
+legend { font-weight: 600; }
+label.check { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; font-weight: 400; }
+input[type='checkbox'] { width: auto; margin: 0; }
+ul.plain { margin: 0 0 0.4rem; padding: 0; list-style: none; }
 
 .topbar {
   display: flex;

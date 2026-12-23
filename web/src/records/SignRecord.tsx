@@ -1,63 +1,63 @@
 import { useState } from 'react';
 import { dateLabel } from '../board/labels';
-import { signIpRecord, type StudyRecord } from './loadRecords';
+import { ConfirmBox } from '../lib/ConfirmBox';
+import { type SignoffKind, signRecord, type StudyRecord } from './loadRecords';
 
-type Props = { record: StudyRecord; name: string; canSign: boolean; reload: () => Promise<boolean> };
+type ButtonProps = {
+  record: StudyRecord;
+  name: string; // of the record type
+  kind: SignoffKind;
+  label: string;
+  reload: () => Promise<boolean>;
+};
 
-// The signature on an IP record that needs one: who signed, or the button for the pharmacist.
-export function SignRecord({ record, name, canSign, reload }: Props) {
-  const [step, setStep] = useState<'idle' | 'confirm' | 'busy'>('idle');
-  const [error, setError] = useState('');
+// Signs after a second click.
+export function SignButton({ record, name, kind, label, reload }: ButtonProps) {
+  const [confirming, setConfirming] = useState(false);
 
-  if (record.signoff) {
-    return <p>Signed by {record.signoff.signer} on {dateLabel(record.signoff.signed_at)}</p>;
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        className="small"
+        aria-label={`${label} ${name} ${record.version_label ?? ''}`}
+        onClick={() => setConfirming(true)}
+      >
+        {label}
+      </button>
+    );
   }
+  return (
+    <ConfirmBox
+      confirmLabel="Confirm signature"
+      action={() => signRecord(record.id, kind)}
+      onDone={async () => {
+        await reload();
+        setConfirming(false);
+      }}
+      onCancel={() => setConfirming(false)}
+    >
+      <p className="hint">You sign this version. You cannot take the signature back; a new version makes it invalid.</p>
+    </ConfirmBox>
+  );
+}
 
-  async function confirm() {
-    setStep('busy');
-    const problem = await signIpRecord(record.id);
-    setError(problem ?? '');
-    if (problem) {
-      setStep('confirm');
-      return;
-    }
-    await reload();
-    setStep('idle');
-  }
+type Props = {
+  record: StudyRecord;
+  name: string;
+  kind: 'owner' | 'ip_closure';
+  canSign: boolean;
+  reload: () => Promise<boolean>;
+};
 
+// The one signature a record needs: who signed, or the button for the person who can.
+export function SignRecord({ record, name, kind, canSign, reload }: Props) {
+  const signoff = record.signoffs.find((s) => s.kind === kind);
+  if (signoff) return <p>Signed by {signoff.signer} on {dateLabel(signoff.signed_at)}</p>;
   return (
     <>
       <p>Not signed yet</p>
-      {canSign && step === 'idle' && (
-        <button
-          type="button"
-          className="small"
-          aria-label={`Sign ${name} ${record.version_label ?? ''}`}
-          onClick={() => setStep('confirm')}
-        >
-          Sign
-        </button>
-      )}
-      {canSign && step !== 'idle' && (
-        <div>
-          <p className="hint">You sign this version as pharmacist. You cannot take the signature back; a new version makes it invalid.</p>
-          {error && <p role="alert">{error}</p>}
-          <div className="actions">
-            <button type="button" className="small" disabled={step === 'busy'} onClick={() => void confirm()}>Confirm signature</button>
-            <button
-              type="button"
-              className="secondary small"
-              disabled={step === 'busy'}
-              onClick={() => {
-                setError('');
-                setStep('idle');
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {canSign && <SignButton record={record} name={name} kind={kind} label="Sign" reload={reload} />}
     </>
   );
 }

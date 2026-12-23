@@ -24,7 +24,7 @@ type Role = keyof typeof people;
 const record = (id: string, record_type: string, version_label: string, more: Record<string, unknown> = {}) => ({
   id, study_id: 'id-a', record_type, version_label,
   record_class: record_type.startsWith('ip_') ? 'shared_ip' : 'shared_study',
-  protocol_record_id: null, effective_on: '2026-06-01', expires_on: null,
+  owner_id: null, protocol_record_id: null, effective_on: '2026-06-01', expires_on: null,
   storage_location: 'Binder 1 (fictional)', state: null, supersedes_id: null, is_current: true,
   created_by: record_type.startsWith('ip_') ? 'id-pharmacist' : 'id-crc', created_at: '2026-06-02T08:00:00Z',
   ...more,
