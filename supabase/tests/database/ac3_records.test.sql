@@ -11,7 +11,7 @@
 --          owner for personal types). Multi-instance types: ip_shipment_receipt,
 --          ip_excursion, ip_return, ip_destruction
 begin;
-select plan(106);
+select plan(108);
 
 select tests.seed_northbridge();
 select tests.seed_records();
@@ -281,6 +281,18 @@ select tests.authenticate_as('crc');
 select throws_ok($$insert into public.records (study_id, record_type, version_label, supersedes_id)
                    values (tests.study_id('NB-101'), 'protocol', 'v3', tests.record_id('protocol', 'v1'))$$,
   '23514', null, 'AC3-versions: a version that is no longer current cannot be superseded again');
+
+-- The same attempt by callers who may not write protocols: 42501, so the error code does
+-- not reveal whether the superseded record is current.
+select tests.authenticate_as('pharmacist');
+select throws_ok($$insert into public.records (study_id, record_type, version_label, supersedes_id)
+                   values (tests.study_id('NB-101'), 'protocol', 'v3', tests.record_id('protocol', 'v1'))$$,
+  '42501', null, 'AC3-versions: pharmacist superseding an old protocol version learns nothing about it');
+select tests.authenticate_as('crc_b');
+select throws_ok($$insert into public.records (study_id, record_type, version_label, supersedes_id)
+                   values (tests.study_id('NB-101'), 'protocol', 'v3', tests.record_id('protocol', 'v1'))$$,
+  '42501', null, 'AC3-versions: CRC of study B superseding an old protocol version learns nothing about it');
+select tests.authenticate_as('crc');
 
 -- ---------------------------------------------------------------------------
 -- AC3-single: at most one current record per single-instance type.
