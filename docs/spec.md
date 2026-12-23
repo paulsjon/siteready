@@ -16,7 +16,9 @@ One screen of slack under the rubric's maximum of five.
 - **Outdated:** superseded, past its validity, or protocol training or an ethics approval linked to a protocol version that is no longer current.
 - **Expiring:** valid, but its validity ends within 30 days.
 - **Readiness figure:** risk-weighted, see below.
+- **Study status:** only moves forward: feasibility → start-up → active → close-out → archived. A study that is not pursued may go from feasibility straight to archived. Every other change is refused; open gaps do not block a change.
 - **Archived:** once a study is archived, nobody can change anything in it (T25).
+- **IP return or destruction:** one required item in close-out, met by either record.
 - **Open IP excursions** count as gaps until closed.
 
 ## Risk weighting (confirmed by Jon, 2026-12-20)
@@ -54,7 +56,7 @@ One screen of slack under the rubric's maximum of five.
 | AC5 Sign-offs | The nurse signs off her CV; the CRC then records a new CV version | The sign-off is void; only the owner can sign their record; a delegation entry needs CRC, then member and PI; only the PI signs readiness; only the pharmacist signs IP closure | T09, T10, T14, T20, T21, T22 |
 | AC6 Internal checks | The site monitor marks the protocol record checked before a CRA visit | CRC, PI, site QM and CRC lead see the check in the board's panel; study staff do not; the site monitor cannot check own records, the site QM can | T08, T16, T17 |
 | AC7 CRA view | The sponsor CRA signs in on the visit morning | They see that study's study, IP and personal records, no other study, no internal checks, and cannot change anything | T03, T04, T05, T06, T07 |
-| AC8 Lifecycle | The CRC moves the study from active to close-out | End-of-trial notification, IP return or destruction and closed excursions become required and show as gaps until recorded; once archived, every change is refused | AC8-closeout (functional), T25 |
+| AC8 Lifecycle | The CRC moves the study from active to close-out | End-of-trial notification, IP return or destruction (one item, either record is enough) and closed excursions become required and show as gaps until recorded; the status only moves forward; once archived, every change is refused | AC8-closeout (functional), AC8-status, T25 |
 
 ## Demo flow (≤2 min)
 CRC opens the board (AC4) → fixes one gap, sign-off voids and is redone (AC5) → site monitor's check (AC6) → CRA signs in, internal checks are empty (AC7, refused user) → GitHub Actions page, green.

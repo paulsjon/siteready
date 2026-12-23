@@ -518,11 +518,23 @@ select results_eq(
   $$values (tests.record_id('ip_excursion', 'b-exc-2'))$$,
   'AC4-board: a closed excursion is no longer an item');
 
+-- A study that starts in feasibility: the status only moves forward (AC8).
+select tests.clear_authentication();
+insert into public.studies (code, title, status, created_by)
+values ('NB-405', 'Northbridge CRU: study in feasibility (fictional)', 'feasibility', tests.user_id('crc_lead'));
+insert into public.memberships (study_id, user_id, role, added_by) values
+  (tests.study_id('NB-405'), tests.user_id('crc'),        'crc',        tests.user_id('crc_lead')),
+  (tests.study_id('NB-405'), tests.user_id('pharmacist'), 'pharmacist', tests.user_id('crc'));
+select tests.authenticate_as('pharmacist');
+insert into public.records (study_id, record_type, version_label, state, effective_on)
+values (tests.study_id('NB-405'), 'ip_excursion', 'c-exc-1', 'open', current_date);
 select tests.authenticate_as('crc');
-update public.studies set status = 'feasibility' where id = tests.study_id('NB-404');
+insert into public.records (study_id, record_type, version_label, effective_on) values
+  (tests.study_id('NB-405'), 'confidentiality_agreement', 'c-nda',         current_date - 5),
+  (tests.study_id('NB-405'), 'feasibility',               'c-feasibility', current_date - 5);
 select results_eq(
   $$select record_type, state::text from public.readiness_items
-    where study_id = tests.study_id('NB-404') order by record_type collate "C"$$,
+    where study_id = tests.study_id('NB-405') order by record_type collate "C"$$,
   $$values ('confidentiality_agreement'::text, 'ok'::text), ('feasibility', 'ok'), ('ip_excursion', 'open')$$,
   'AC4-board: in feasibility, where no IP record is required, the open excursion is still a gap');
 

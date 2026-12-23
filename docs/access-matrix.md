@@ -85,7 +85,7 @@ Non-members, pending users and anonymous visitors: – everywhere (they may read
 6. Each member acknowledges their own delegation-log entry; the entry is complete with CRC, member and PI signatures.
 7. The CRC lead reads all studies at the site (oversight, read-only).
 8. The study CRC assigns the other team members of the study.
-9. An archived study is read-only for everyone (step 4).
+9. An archived study is read-only for everyone (step 4). The study status only moves forward (feasibility → start-up → active → close-out → archived), so a study can be archived only from close-out, or from feasibility if it is not pursued; open gaps do not block it (2026-12-23).
 10. The study CRC may create and update their own personal records (R C U S); otherwise nobody could enter them in a study with one CRC (2026-12-23).
 
 ## Open questions

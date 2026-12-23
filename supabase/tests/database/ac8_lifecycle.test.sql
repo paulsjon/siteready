@@ -6,12 +6,14 @@
 --      neither, it is missing under `ip_return`; otherwise it shows the recorded type.
 --   2. An open excursion is a gap in every status, so in close-out it stays one until
 --      closed. A study without excursions has no such item.
---   3. The CRC archives a study only from close_out or feasibility (not pursued); from
---      start_up or active it is refused with 23514. Open gaps do not block archiving.
+--   3. The study status only moves forward: feasibility, start_up, active, close_out,
+--      archived; feasibility may also go straight to archived (not pursued). Any other
+--      change is refused with 23514, after the access check. Open gaps do not block
+--      archiving. Out of archived: 42501, the access check refuses it first.
 --
 -- Every write tried on the archived study is one that person could make before.
 begin;
-select plan(53);
+select plan(66);
 
 select tests.seed_northbridge();
 select tests.seed_records();
@@ -85,6 +87,21 @@ values (tests.study_id('NB-404'), 'ip_excursion', 'b-excursion-closed', 'closed'
 select results_eq('nb404_summary', $$values (100.0, 0::bigint, false)$$,
   'AC8-closeout: with the excursion closed the study is ready, flag off');
 
+-- The better state counts, and only types the study's rules require.
+prepare nb404_return as
+  select record_type, state from public.readiness_items
+  where study_id = tests.study_id('NB-404') and record_type in ('ip_return', 'ip_destruction')
+  order by record_type collate "C";
+insert into public.records (study_id, record_type, version_label, effective_on, expires_on)
+values (tests.study_id('NB-404'), 'ip_return', 'b-return-expired', current_date - 60, current_date - 1);
+select results_eq('nb404_return', $$values ('ip_destruction'::text, 'ok'::text)$$,
+  'AC8-closeout: beside a valid destruction certificate an expired return is no gap');
+select tests.authenticate_as('crc');
+update public.validity_rules set required_in = '{}'
+where study_id = tests.study_id('NB-404') and record_type = 'ip_destruction';
+select results_eq('nb404_return', $$values ('ip_return'::text, 'outdated'::text)$$,
+  'AC8-closeout: if the CRC requires only the return, a destruction certificate does not count');
+
 -- NB-101: a return alone, then return and destruction together.
 prepare nb101_return as
   select record_type, state from public.readiness_items
@@ -108,20 +125,50 @@ select results_eq(
   'AC8-closeout: return and destruction together are still one item, ok');
 
 -- ===========================================================================
--- T25: from which status a study can be archived. Separate studies, so that no other
--- check depends on the outcome.
+-- AC8-status, T25: every status change, allowed or refused. Separate studies, so that no
+-- other check depends on the outcome. start_up to active, active to close_out and
+-- close_out to archived are made with NB-404 and NB-101.
 -- ===========================================================================
 select tests.clear_authentication();
 insert into public.studies (code, title, status, created_by) values
   ('NB-501', 'Northbridge CRU: study in start-up (fictional)',    'start_up',    tests.user_id('crc_lead')),
   ('NB-502', 'Northbridge CRU: study in progress (fictional)',    'active',      tests.user_id('crc_lead')),
-  ('NB-503', 'Northbridge CRU: study not pursued (fictional)',    'feasibility', tests.user_id('crc_lead'));
+  ('NB-503', 'Northbridge CRU: study not pursued (fictional)',    'feasibility', tests.user_id('crc_lead')),
+  ('NB-504', 'Northbridge CRU: study in close-out (fictional)',   'close_out',   tests.user_id('crc_lead')),
+  ('NB-505', 'Northbridge CRU: study being prepared (fictional)', 'feasibility', tests.user_id('crc_lead'));
 insert into public.memberships (study_id, user_id, role, added_by) values
   (tests.study_id('NB-501'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead')),
   (tests.study_id('NB-502'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead')),
-  (tests.study_id('NB-503'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead'));
+  (tests.study_id('NB-502'), tests.user_id('pi'),  'pi',  tests.user_id('crc')),
+  (tests.study_id('NB-503'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead')),
+  (tests.study_id('NB-504'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead')),
+  (tests.study_id('NB-505'), tests.user_id('crc'), 'crc', tests.user_id('crc_lead'));
+
+select tests.authenticate_as('pi');
+select throws_ok($$update public.studies set status = 'feasibility' where id = tests.study_id('NB-502')$$,
+  '42501', null, 'AC8-status: PI moving a study backwards is refused for lack of rights');
 
 select tests.authenticate_as('crc');
+select lives_ok($$update public.studies set status = 'start_up' where id = tests.study_id('NB-505')$$,
+  'AC8-status: feasibility to start-up is allowed');
+select throws_ok($$update public.studies set status = 'active' where id = tests.study_id('NB-503')$$,
+  '23514', null, 'AC8-status: feasibility to active is refused');
+select throws_ok($$update public.studies set status = 'close_out' where id = tests.study_id('NB-503')$$,
+  '23514', null, 'AC8-status: feasibility to close-out is refused');
+select throws_ok($$update public.studies set status = 'feasibility' where id = tests.study_id('NB-501')$$,
+  '23514', null, 'AC8-status: start-up to feasibility is refused');
+select throws_ok($$update public.studies set status = 'close_out' where id = tests.study_id('NB-501')$$,
+  '23514', null, 'AC8-status: start-up to close-out is refused');
+select throws_ok($$update public.studies set status = 'feasibility' where id = tests.study_id('NB-502')$$,
+  '23514', null, 'AC8-status: active to feasibility is refused');
+select throws_ok($$update public.studies set status = 'start_up' where id = tests.study_id('NB-502')$$,
+  '23514', null, 'AC8-status: active to start-up is refused');
+select throws_ok($$update public.studies set status = 'feasibility' where id = tests.study_id('NB-504')$$,
+  '23514', null, 'AC8-status: close-out to feasibility is refused');
+select throws_ok($$update public.studies set status = 'start_up' where id = tests.study_id('NB-504')$$,
+  '23514', null, 'AC8-status: close-out to start-up is refused');
+select throws_ok($$update public.studies set status = 'active' where id = tests.study_id('NB-504')$$,
+  '23514', null, 'AC8-status: close-out to active is refused');
 select throws_ok($$update public.studies set status = 'archived' where id = tests.study_id('NB-501')$$,
   '23514', null, 'T25: a study in start-up cannot be archived');
 select throws_ok($$update public.studies set status = 'archived' where id = tests.study_id('NB-502')$$,
