@@ -1,20 +1,21 @@
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useId, useState } from 'react';
 import { dateLabel, dayLabel } from '../board/labels';
 import type { Study } from '../study/loadStudies';
-import type { RecordsData, RecordType, SharedClass, StudyRecord } from './loadRecords';
+import type { RecordClass, RecordsData, RecordType, StudyRecord } from './loadRecords';
 import { type FormTask, RecordForm } from './RecordForm';
-import { SignRecord } from './SignRecord';
 
 type Props = {
   title: string;
-  recordClass: SharedClass;
+  recordClass: RecordClass;
+  ownerId?: string; // personal records: whose
   study: Study;
   data: RecordsData;
+  signature: (type: RecordType, record: StudyRecord) => ReactNode;
   reload: () => Promise<boolean>;
 };
 
 // One class of records: every type with its current records, and the form to change them.
-export function RecordList({ title, recordClass, study, data, reload }: Props) {
+export function RecordList({ title, recordClass, ownerId, study, data, signature, reload }: Props) {
   const [task, setTask] = useState<FormTask | null>(null);
   const [shownHistory, setShownHistory] = useState<string | null>(null);
 
@@ -23,7 +24,8 @@ export function RecordList({ title, recordClass, study, data, reload }: Props) {
     study.status !== 'archived' && data.role === (recordClass === 'shared_ip' ? 'pharmacist' : 'crc');
   const types = data.types.filter((t) => t.class === recordClass);
   const byId = new Map(data.records.map((r) => [r.id, r]));
-  const currentOf = (type: RecordType) => data.records.filter((r) => r.record_type === type.code && r.is_current);
+  const currentOf = (type: RecordType) =>
+    data.records.filter((r) => r.record_type === type.code && r.is_current && r.owner_id === (ownerId ?? null));
   const addable = types.filter((t) => t.multi_instance || currentOf(t).length === 0);
   // The current protocol first, then the newest.
   const protocols = data.records
@@ -41,9 +43,9 @@ export function RecordList({ title, recordClass, study, data, reload }: Props) {
   }
 
   const newVersion = (type: RecordType, record: StudyRecord, action: string, state = record.state) =>
-    setTask({ title: `${action}: ${type.name}, ${record.version_label}`, types: [type], previous: record, state });
+    setTask({ title: `${action}: ${type.name}, ${record.version_label}`, types: [type], previous: record, state, ownerId });
 
-  const titleId = `${recordClass}-title`;
+  const titleId = useId();
   return (
     <section aria-labelledby={titleId}>
       <h2 id={titleId}>{title}</h2>
@@ -61,7 +63,7 @@ export function RecordList({ title, recordClass, study, data, reload }: Props) {
         />
       )}
       {canChange && !task && addable.length > 0 && (
-        <button type="button" onClick={() => setTask({ title: 'Add record', types: addable, previous: null, state: null })}>
+        <button type="button" onClick={() => setTask({ title: 'Add record', types: addable, previous: null, state: null, ownerId })}>
           Add record
         </button>
       )}
@@ -97,9 +99,7 @@ export function RecordList({ title, recordClass, study, data, reload }: Props) {
                       <td>{record.storage_location}</td>
                       <td>
                         <Details record={record} byId={byId} />
-                        {type.needs_signoff && (
-                          <SignRecord record={record} name={type.name} canSign={canChange} reload={reload} />
-                        )}
+                        {signature(type, record)}
                       </td>
                       <td>
                         <div className="row-actions">

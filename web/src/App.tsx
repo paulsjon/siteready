@@ -1,12 +1,13 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { signOut, useAccount } from './auth/useAccount';
+import { Admin } from './screens/Admin';
 import { Board } from './screens/Board';
 import { Pending } from './screens/Pending';
-import { Placeholder } from './screens/Placeholder';
 import { Records } from './screens/Records';
 import { Shell } from './screens/Shell';
 import { SignIn } from './screens/SignIn';
 import { SignUp } from './screens/SignUp';
+import { Team } from './screens/Team';
 
 // Chooses what to show for the account. This is not access control: the database decides
 // what each user can read and change.
@@ -50,8 +51,8 @@ export function App() {
       <Route element={<Shell profile={profile} />}>
         <Route path="/board" element={<Board userId={profile.id} />} />
         <Route path="/records" element={<Records userId={profile.id} />} />
-        <Route path="/team" element={<Placeholder title="Team" />} />
-        {profile.is_crc_lead && <Route path="/admin" element={<Placeholder title="Site admin" />} />}
+        <Route path="/team" element={<Team userId={profile.id} />} />
+        {profile.is_crc_lead && <Route path="/admin" element={<Admin userId={profile.id} />} />}
         <Route path="*" element={<Navigate to="/board" replace />} />
       </Route>
     </Routes>

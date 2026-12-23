@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import type { Study } from '../study/loadStudies';
 import { type ExcursionState, type RecordType, saveRecord, type StudyRecord } from './loadRecords';
 
@@ -8,6 +8,7 @@ export type FormTask = {
   types: RecordType[];
   previous: StudyRecord | null;
   state: ExcursionState | null; // the state an excursion gets
+  ownerId?: string; // the member a personal record belongs to
 };
 
 type Props = {
@@ -19,7 +20,8 @@ type Props = {
 };
 
 export function RecordForm({ study, task, protocols, onSaved, onCancel }: Props) {
-  const { previous, types } = task;
+  const { previous, types, ownerId } = task;
+  const id = useId();
   const [code, setCode] = useState(types[0]!.code);
   const [version, setVersion] = useState('');
   const [from, setFrom] = useState('');
@@ -32,7 +34,7 @@ export function RecordForm({ study, task, protocols, onSaved, onCancel }: Props)
   const [error, setError] = useState('');
 
   const type = types.find((t) => t.code === code)!;
-  const linksProtocol = code === 'ethics_approval';
+  const linksProtocol = code === 'ethics_approval' || code === 'protocol_training';
   const noProtocol = linksProtocol && protocols.length === 0;
   const linked = protocols.find((p) => p.id === protocolId);
   // Receipts, excursions, returns and destructions happen on a day; the others are valid for a time.
@@ -61,6 +63,7 @@ export function RecordForm({ study, task, protocols, onSaved, onCancel }: Props)
         protocol_record_id: linksProtocol ? protocolId : null,
         state: code === 'ip_excursion' ? (task.state ?? 'open') : null,
         supersedes_id: previous?.id ?? null,
+        ...(ownerId && { owner_id: ownerId }),
       },
       type.class,
     );
@@ -77,42 +80,42 @@ export function RecordForm({ study, task, protocols, onSaved, onCancel }: Props)
       <h3>{task.title}</h3>
       {!previous && (
         <>
-          <label htmlFor="record-type">Type</label>
-          <select id="record-type" value={code} onChange={(e) => setCode(e.target.value)} autoFocus>
+          <label htmlFor={`${id}-type`}>Type</label>
+          <select id={`${id}-type`} value={code} onChange={(e) => setCode(e.target.value)} autoFocus>
             {types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
           </select>
         </>
       )}
 
-      <label htmlFor="record-version">Version</label>
-      <input id="record-version" value={version} onChange={(e) => setVersion(e.target.value)} required autoFocus={previous !== null} />
+      <label htmlFor={`${id}-version`}>Version</label>
+      <input id={`${id}-version`} value={version} onChange={(e) => setVersion(e.target.value)} required autoFocus={previous !== null} />
 
       {linksProtocol && (
         <>
-          <label htmlFor="record-protocol">Protocol version covered</label>
-          <select id="record-protocol" value={protocolId} onChange={(e) => setProtocolId(e.target.value)} disabled={noProtocol}>
+          <label htmlFor={`${id}-protocol`}>Protocol version covered</label>
+          <select id={`${id}-protocol`} value={protocolId} onChange={(e) => setProtocolId(e.target.value)} disabled={noProtocol}>
             {protocols.map((p) => (
               <option key={p.id} value={p.id}>{`${p.version_label}${p.is_current ? ' (current)' : ''}`}</option>
             ))}
           </select>
-          {noProtocol && <p className="hint">Add the protocol first: an ethics approval covers one protocol version.</p>}
+          {noProtocol && <p className="hint">Add the protocol on the Records screen first: this record covers one protocol version.</p>}
           {linked && !linked.is_current && (
-            <p className="hint">This protocol version is no longer current, so the approval will count as outdated.</p>
+            <p className="hint">This protocol version is no longer current, so this record will count as outdated.</p>
           )}
         </>
       )}
 
-      <label htmlFor="record-from">{isEvent ? 'Date' : 'Valid from'}</label>
-      <input id="record-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} required />
+      <label htmlFor={`${id}-from`}>{isEvent ? 'Date' : 'Valid from'}</label>
+      <input id={`${id}-from`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} required />
       {!isEvent && (
         <>
-          <label htmlFor="record-until">Valid until (optional)</label>
-          <input id="record-until" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+          <label htmlFor={`${id}-until`}>Valid until (optional)</label>
+          <input id={`${id}-until`} type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
         </>
       )}
 
-      <label htmlFor="record-location">Storage location</label>
-      <input id="record-location" value={location} onChange={(e) => setLocation(e.target.value)} required />
+      <label htmlFor={`${id}-location`}>Storage location</label>
+      <input id={`${id}-location`} value={location} onChange={(e) => setLocation(e.target.value)} required />
 
       <p className="hint">
         Saving makes a readiness signature of the PI invalid.

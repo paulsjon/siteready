@@ -4,8 +4,13 @@ import { useLoaded } from '../lib/useLoaded';
 import { loadStudies, type Study } from './loadStudies';
 import { StudyPicker } from './StudyPicker';
 
+type Props = {
+  title: string;
+  children: (study: Study, reloadStudies: () => Promise<boolean>) => ReactNode;
+};
+
 // Title, study picker and loading states of a screen that shows one study at a time.
-export function StudyScreen({ title, children }: { title: string; children: (study: Study) => ReactNode }) {
+export function StudyScreen({ title, children }: Props) {
   const { data: studies, failed, reload } = useLoaded(loadStudies);
   const [params, setParams] = useSearchParams();
   // The study in the address, otherwise the first one.
@@ -20,7 +25,7 @@ export function StudyScreen({ title, children }: { title: string; children: (stu
       {studies && study && (
         <>
           <StudyPicker studies={studies} selected={study} onSelect={(code) => setParams({ study: code })} />
-          {children(study)}
+          {children(study, reload)}
         </>
       )}
     </>

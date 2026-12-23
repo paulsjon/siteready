@@ -1,4 +1,4 @@
-import type { StudyStatus } from '../study/loadStudies';
+import type { StudyRole, StudyStatus } from '../study/loadStudies';
 import type { ItemState, Summary } from './loadBoard';
 
 export const stateLabels: Record<ItemState, string> = {
@@ -16,6 +16,16 @@ export const statusLabels: Record<StudyStatus, string> = {
   active: 'Active',
   close_out: 'Close-out',
   archived: 'Archived',
+};
+
+export const roleLabels: Record<StudyRole, string> = {
+  crc: 'CRC',
+  pi: 'PI',
+  study_staff: 'Study staff',
+  pharmacist: 'Pharmacist',
+  site_monitor: 'Site monitor',
+  site_qm: 'Site QM',
+  sponsor_cra: 'Sponsor CRA',
 };
 
 export const tierLabel = (tier: number) => (tier === 3 ? 'Critical' : tier === 2 ? 'Major' : 'Standard');
