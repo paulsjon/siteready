@@ -66,3 +66,35 @@ form button { width: 100%; margin-top: 1.5rem; }
 .topbar nav a.active { background: var(--accent); color: #ffffff; }
 .topbar .user { margin-left: auto; }
 .page { max-width: 64rem; margin: 0 auto; padding: 2rem 1.5rem; }
+
+section {
+  margin-top: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
+section > :last-child { margin-bottom: 0; }
+
+.picker select {
+  max-width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.6rem;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin-bottom: 0.5rem; }
+.figure { font-size: 2.25rem; font-weight: 700; line-height: 1.1; }
+.critical { padding: 0.25rem 0.75rem; border-radius: 6px; background: var(--danger); color: #ffffff; }
+.critical-text { color: var(--danger); font-weight: 600; }
+.notice { padding: 0.75rem 1rem; border-left: 4px solid var(--accent); background: var(--background); }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 0.75rem; }
+th, td { padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-size: 0.875rem; }

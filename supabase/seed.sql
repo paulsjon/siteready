@@ -93,3 +93,99 @@ begin
   join auth.users u on u.email = m.handle || '@demo.northbridge.invalid';
 end;
 $$;
+
+-- Records of NB-601, like the example in docs/spec.md: everything required is present and
+-- signed, except
+--   missing:  ethics approval of protocol v3 (critical)
+--   outdated: the nurse's protocol training, still on v2 (critical)
+--   unsigned: the PI's CV
+--   open:     one IP excursion (critical)
+--   expiring: the pharmacist's GCP certificate, in 20 days (a warning, no gap)
+-- Board: 65 of 75 points, 86.7 %, 4 gaps, critical flag on. No readiness sign-off, so the
+-- PI can give it in the demo. Labels start with `demo-`: the tests look records up by label.
+do $$
+declare
+  s        uuid;
+  u_crc    uuid;
+  u_pi     uuid;
+  u_nurse  uuid;
+  u_pharm  uuid;
+  u_mon    uuid;
+  u_qm     uuid;
+  r_v2     uuid;
+  r_v3     uuid;
+  member   record;
+begin
+  select id into strict s from public.studies where code = 'NB-601';
+  select id into strict u_crc   from auth.users where email = 'crc@demo.northbridge.invalid';
+  select id into strict u_pi    from auth.users where email = 'pi@demo.northbridge.invalid';
+  select id into strict u_nurse from auth.users where email = 'nurse@demo.northbridge.invalid';
+  select id into strict u_pharm from auth.users where email = 'pharmacist@demo.northbridge.invalid';
+  select id into strict u_mon   from auth.users where email = 'site-monitor@demo.northbridge.invalid';
+  select id into strict u_qm    from auth.users where email = 'site-qm@demo.northbridge.invalid';
+
+  -- Protocol v2, replaced by v3.
+  insert into public.records (study_id, record_type, version_label, effective_on, storage_location, created_by)
+  values (s, 'protocol', 'demo-v2', current_date - 200, 'ISF binder 1, tab 2 (fictional)', u_crc)
+  returning id into r_v2;
+  insert into public.records (study_id, record_type, version_label, effective_on, storage_location, supersedes_id, created_by)
+  values (s, 'protocol', 'demo-v3', current_date - 14, 'ISF binder 1, tab 2 (fictional)', r_v2, u_crc)
+  returning id into r_v3;
+
+  -- Other shared records.
+  insert into public.records (study_id, record_type, version_label, state, effective_on, storage_location, created_by) values
+    (s, 'confidentiality_agreement', 'demo-nda',            null,   current_date - 300, 'ISF binder 1, tab 1 (fictional)',   u_crc),
+    (s, 'feasibility',               'demo-feasibility',    null,   current_date - 290, 'ISF binder 1, tab 1 (fictional)',   u_crc),
+    (s, 'contract',                  'demo-contract',       null,   current_date - 220, 'ISF binder 1, tab 5 (fictional)',   u_crc),
+    (s, 'source_template',           'demo-source',         null,   current_date - 180, 'ISF binder 1, tab 6 (fictional)',   u_crc),
+    (s, 'ip_handling_instructions',  'demo-ip-handling',    null,   current_date - 170, 'Pharmacy file, tab 1 (fictional)',  u_pharm),
+    (s, 'ip_shipment_receipt',       'demo-shipment-1',     null,   current_date - 150, 'Pharmacy file, tab 2 (fictional)',  u_pharm),
+    (s, 'ip_accountability_log',     'demo-accountability', null,   current_date - 150, 'Pharmacy file, tab 3 (fictional)',  u_pharm),
+    (s, 'ip_storage_log',            'demo-storage',        null,   current_date - 150, 'Pharmacy file, tab 4 (fictional)',  u_pharm),
+    (s, 'ip_excursion',              'demo-excursion-1',    'open', current_date - 3,   'Pharmacy file, tab 5 (fictional)',  u_pharm);
+
+  -- Personal records of the five members who need them.
+  for member in
+    select u.id, split_part(u.email, '@', 1) as handle
+    from auth.users u where u.id in (u_crc, u_pi, u_nurse, u_pharm, u_mon)
+  loop
+    insert into public.records (study_id, record_type, version_label, owner_id, protocol_record_id, effective_on, expires_on, storage_location, created_by) values
+      (s, 'cv',                'demo-' || member.handle || '-cv',         member.id, null, current_date - 160, null,
+         'ISF binder 2, tab 1 (fictional)', u_crc),
+      (s, 'gcp_training',      'demo-' || member.handle || '-gcp',        member.id, null, current_date - 160,
+         current_date + case when member.id = u_pharm then 20 else 500 end, 'ISF binder 2, tab 3 (fictional)', u_crc),
+      (s, 'protocol_training', 'demo-' || member.handle || '-training',   member.id,
+         case when member.id = u_nurse then r_v2 else r_v3 end, current_date - 10, null, 'ISF binder 2, tab 5 (fictional)', u_crc),
+      (s, 'delegation_entry',  'demo-' || member.handle || '-delegation', member.id, null, current_date - 150, null,
+         'ISF binder 2, tab 7 (fictional)', u_crc);
+  end loop;
+
+  -- Owner sign-offs, all but the PI's CV.
+  insert into public.signoffs (record_id, signer_id, kind)
+  select r.id, r.owner_id, 'owner'
+  from public.records r
+  where r.study_id = s and r.record_type in ('cv', 'gcp_training', 'protocol_training')
+    and r.version_label <> 'demo-pi-cv';
+
+  -- Delegation entries: CRC, then member, then PI.
+  insert into public.signoffs (record_id, signer_id, kind)
+  select r.id, u_crc, 'delegation_creator' from public.records r
+  where r.study_id = s and r.record_type = 'delegation_entry';
+  insert into public.signoffs (record_id, signer_id, kind)
+  select r.id, r.owner_id, 'delegation_member' from public.records r
+  where r.study_id = s and r.record_type = 'delegation_entry';
+  insert into public.signoffs (record_id, signer_id, kind)
+  select r.id, u_pi, 'delegation_approver' from public.records r
+  where r.study_id = s and r.record_type = 'delegation_entry';
+
+  -- Internal checks: the site monitor's, and the site QM's of the monitor's own CV.
+  insert into public.internal_checks (record_id, checked_by, checked_at, note)
+  select r.id, c.checked_by, now() - c.age, c.note
+  from (values
+    ('demo-v3',              u_mon, interval '2 days', 'Version and date match the binder (fictional)'),
+    ('demo-nurse-cv',        u_mon, interval '2 days', null),
+    ('demo-site-monitor-cv', u_qm,  interval '1 day',  'Complete (fictional)')
+  ) as c (label, checked_by, age, note)
+  join public.records r on r.study_id = s and r.version_label = c.label;
+end;
+$$;

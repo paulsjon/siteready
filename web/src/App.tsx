@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { signOut, useAccount } from './auth/useAccount';
+import { Board } from './screens/Board';
 import { Pending } from './screens/Pending';
 import { Placeholder } from './screens/Placeholder';
 import { Shell } from './screens/Shell';
@@ -46,7 +47,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<Shell profile={profile} />}>
-        <Route path="/board" element={<Placeholder title="Readiness board" />} />
+        <Route path="/board" element={<Board userId={profile.id} />} />
         <Route path="/records" element={<Placeholder title="Records" />} />
         <Route path="/team" element={<Placeholder title="Team" />} />
         {profile.is_crc_lead && <Route path="/admin" element={<Placeholder title="Site admin" />} />}

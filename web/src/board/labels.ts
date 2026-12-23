@@ -1,0 +1,30 @@
+import type { ItemState, StudyStatus, Summary } from './loadBoard';
+
+export const stateLabels: Record<ItemState, string> = {
+  missing: 'Missing',
+  outdated: 'Outdated',
+  unsigned: 'Unsigned',
+  open: 'Open',
+  expiring: 'Expiring',
+  ok: 'In order',
+};
+
+export const statusLabels: Record<StudyStatus, string> = {
+  feasibility: 'Feasibility',
+  start_up: 'Start-up',
+  active: 'Active',
+  close_out: 'Close-out',
+  archived: 'Archived',
+};
+
+export const tierLabel = (tier: number) => (tier === 3 ? 'Critical' : tier === 2 ? 'Major' : 'Standard');
+
+// Records without an owner belong to the whole study.
+export const personLabel = (person: string | null) => person ?? 'Study';
+
+export const gapsLabel = (count: number) => (count === 1 ? '1 gap' : `${count} gaps`);
+
+export const percentLabel = (summary: Summary) => `${summary.readiness_pct.toFixed(1)} %`;
+
+const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+export const dateLabel = (iso: string) => dateTime.format(new Date(iso));

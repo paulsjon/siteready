@@ -30,7 +30,7 @@ select is(
   8::bigint, 'AC3-reads: precondition - NB-101 has 8 records');
 select results_eq(
   $$select version_label, is_current, supersedes_id from public.records
-    where record_type = 'protocol' order by version_label$$,
+    where study_id = tests.study_id('NB-101') and record_type = 'protocol' order by version_label$$,
   $$values ('v1'::text, false, null::uuid),
            ('v2', true, tests.record_id('protocol', 'v1'))$$,
   'AC3-versions: precondition - protocol v2 is current and supersedes v1');
@@ -45,7 +45,8 @@ select results_eq(
   'T13: precondition - a sign-off and an internal check exist');
 
 -- ---------------------------------------------------------------------------
--- Reads. Each query is unfiltered, so it also proves no other study leaks in.
+-- Reads. Each query is unfiltered, so it also proves no other study leaks in (except for
+-- the CRC lead, who reads every study, the demo data of supabase/seed.sql included).
 -- ---------------------------------------------------------------------------
 select tests.authenticate_as('crc');
 select results_eq(
@@ -79,7 +80,7 @@ select results_eq(
   'AC3-reads: sponsor CRA reads all shared, IP and personal records of the study');
 select tests.authenticate_as('crc_lead');
 select results_eq(
-  $$select version_label from public.records order by version_label collate "C"$$,
+  $$select version_label from public.records where study_id = tests.study_id('NB-101') order by version_label collate "C"$$,
   $$values ('ethics-1'::text), ('nurse-cv-1'), ('nurse-gcp-1'), ('nurse-training-1'),
            ('pharmacist-cv-1'), ('shipment-1'), ('v1'), ('v2')$$,
   'AC3-reads: CRC lead reads all shared, IP and personal records without being a member');
