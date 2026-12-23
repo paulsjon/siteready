@@ -13,6 +13,7 @@ Inspection-readiness tracker for an academic clinical trial site (capstone). Met
 - Tests first: write or extend the failing test, then the code. Name every test after its acceptance check (AC1–AC8) and T-number.
 - Access rules live in the database (RLS, triggers). Never enforce access only in the UI.
 - Small diffs. Explain what changed and which tests prove it in the PR description.
+- Write files with the edit tools, one file per edit; keep shell commands short (no heredocs or multi-hundred-line commands).
 
 ## Commands
 - Start local stack: `supabase start` · stop: `supabase stop`

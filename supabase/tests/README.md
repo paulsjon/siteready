@@ -13,10 +13,13 @@ Only `supabase test db` executes files here, so `tests.*` never reaches a hosted
 - `tests.authenticate_as('<handle>')` – role `authenticated` + `request.jwt.claims` with the user's id.
 - `tests.authenticate_as_anon()` – role `anon`.
 - `tests.clear_authentication()` – back to `postgres`, for setup and preconditions only (never for an access assertion).
-- `tests.user_id('<handle>')`, `tests.study_id('<code>')` – fixture lookups.
+- `tests.user_id('<handle>')`, `tests.study_id('<code>')`, `tests.record_id('<type>', '<version label>')` – fixture lookups.
+- `tests.seed_records()` – records for NB-101; call after `tests.seed_northbridge()`, as `postgres`.
 
 ## Fixture (all invented)
 Site: Northbridge Clinical Research Unit. Handles: `crc_lead`, `crc`, `pi`, `study_staff`, `pharmacist`, `site_monitor`, `site_qm`, `sponsor_cra` (study NB-101, active), `crc_b` (study NB-202, start-up, only), `pending` (no access). Emails are `<handle>@northbridge.invalid`.
+
+Records in NB-101, by version label (`tests.seed_records()`): protocol `v1` (superseded) and `v2`, `ethics-1`, `nurse-cv-1`, `nurse-gcp-1`, `nurse-training-1` (on protocol v1), `pharmacist-cv-1`, `shipment-1`. The nurse is `study_staff`.
 
 ## Assumptions the schema must meet
 - App tables, views and enums live in `public`; the sign-up trigger on `auth.users` creates a `pending` profile.
