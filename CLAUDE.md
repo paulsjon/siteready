@@ -20,6 +20,7 @@ Inspection-readiness tracker for an academic clinical trial site (capstone). Met
 - Rebuild DB from migrations: `supabase db reset`
 - Database tests: `supabase test db`
 - New migration: `supabase migration new <name>`
+- Web app (run in `web/`): `npm run dev` · tests: `npm test` · types: `npm run typecheck` · build: `npm run build`
 
 ## Never
 - Invent real people, institutions or patient data; use the invented site only.
