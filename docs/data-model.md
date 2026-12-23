@@ -20,7 +20,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 | `records` | `id`, `study_id`, `record_type`, `owner_id` (personal only), `version_label`, `protocol_record_id` (required for protocol training and ethics approval, refused for others: the protocol version they cover, same study), `effective_on`, `expires_on`, `storage_location`, `state` (excursions only: open/closed), `supersedes_id`, `is_current`, `record_class`, `multi_instance` (both copied from `record_types` by trigger), `created_by`, `created_at` | Append-only: a change is a new row that supersedes the old one (trigger `prepare_record` flips `is_current`; same study, type and owner, current version only). Class decides who may insert: CRC for shared study and personal, pharmacist for IP (T11, T12, T19). Personal records need an owner who is a site member of the study, others have none (check constraint, trigger `check_record_owner`). At most one current record per study, type and owner unless `multi_instance` (unique index `records_one_current_idx`). |
 | `signoffs` | `id`, `record_id`, `signer_id`, `kind`, `signed_at`, `voided_at` | Insert only, by the person signing; signer and date are never client-supplied. The policy checks the person (owner, CRC as creator, PI as approver, pharmacist for IP closure), trigger `check_signoff` the rest (current version, kind fits the record, delegation order CRC → member → PI). One active sign-off per record, kind and signer (unique index). A new record version voids the sign-offs of the old one (trigger `void_record_signoffs`; T14, T20–T22). |
 | `readiness_signoffs` | `id`, `study_id`, `signed_by`, `signed_at`, `voided_at` | PI only, open gaps allowed (T10). Voided by anything that changes the records or what is required (triggers `void_readiness`): a new record; a member added or changed if the old or new role needs personal records (not site QM or sponsor CRA); a changed validity rule; a changed study status, except to archived. Void sign-offs are kept as history. |
-| `internal_checks` | `id`, `record_id`, `checked_by`, `checked_at`, `note` | Site monitor (not own records) and site QM (site monitor's records) insert (T16, T17). Never readable by CRA, study staff or pharmacist (T04, T08). |
+| `internal_checks` | `id`, `record_id`, `checked_by`, `checked_at`, `note` | Insert only: the site monitor checks any record of the study but their own, the site QM only records owned by a site monitor of the study (T16, T17). Checker and date are never client-supplied. Current version only (trigger `check_internal_check`); a record may be checked repeatedly, all checks are kept. Never readable by CRA, study staff or pharmacist, not even on their own records (T04, T08). |
 
 ## Helper functions (SQL, `security definer`, `stable`, fixed `search_path`)
 - `app.my_role(study uuid) returns study_role` – caller's role in that study, or null
@@ -36,7 +36,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 - Read: `app.is_active()` and (`app.my_role(study)` is not null, or `app.is_crc_lead()` for read-only oversight, T23).
 - Personal records: owner, crc, pi, site_monitor, site_qm, sponsor_cra read; study_staff and pharmacist only their own (T07).
 - Sign-offs: whoever can read the record can read its sign-offs. Readiness sign-offs: every member of the study and the CRC lead.
-- Internal checks: `app.can_see_internal(study)` only.
+- Internal checks and the panel view: `app.can_see_internal(study)` only.
 - Writes: per access matrix; every write policy also requires `not app.is_archived(study)` (T25).
 - `sponsor_cra`: select policies only (T05, T06).
 
@@ -44,6 +44,9 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 - `readiness_items` (security invoker): one row per required shared type and per required personal type and owner for the study's current status, plus one row per open excursion in any status. Columns: study, record type, owner, record, tier, state, lost weight. Study staff and the pharmacist see only their own personal items.
 - States, first match wins: missing, open (excursion), outdated, unsigned, expiring, ok. A record is valid through its last day; the earlier of `expires_on` and `effective_on` + `validity_days` counts, and a period without `effective_on` is outdated. A delegation entry is signed once CRC, member and PI have signed. Several current records of one type give one item with the worst state.
 - `readiness_summary`: weighted figure, gap count, critical-gap flag (spec, risk weighting) through `app.study_readiness`, so every member and the CRC lead see the same values for a study.
+
+## Internal-checks panel
+`internal_check_panel` (security invoker): one row per current record with its latest check (checker, date, note), empty if this version was never checked. The view filters by `app.can_see_internal` itself, because study staff, pharmacist and CRA can read the records.
 
 ## Known limitations (v1)
 - If the PI signs readiness at the same moment as someone saves a change that would void it, the sign-off can stay active although it did not cover that change (accepted by Jon, 2026-12-23).
