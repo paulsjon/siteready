@@ -13,7 +13,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 | Table | Key columns | Notes |
 |---|---|---|
 | `profiles` | `id` (= auth user), `display_name`, `status`, `is_crc_lead` | Created by trigger on sign-up with status pending. Only the CRC lead changes status or `is_crc_lead`. |
-| `studies` | `id`, `code`, `title`, `status`, `created_by` | Created by the CRC lead only (T18). Archived = read-only for all (T25). |
+| `studies` | `id`, `code`, `title`, `status`, `created_by` | Created by the CRC lead only (T18). Status only moves forward, one step at a time, plus feasibility → archived; any other change is refused with 23514 after the access check (trigger `check_study_status`, AC8-status). Archived = read-only for all (T25). |
 | `memberships` | `study_id`, `user_id`, `role`, `added_by` | One row per person and study. CRC lead adds the study CRC; the study CRC adds everyone else (T24). Nobody changes their own row (T15). |
 | `record_types` | `code`, `name`, `tmf_ref`, `class`, `default_tier`, `default_needs_signoff`, `multi_instance` | Seeded reference list: 18 v1 record types covering the 21 RACI artifacts (CV 05.02.04–.06 is one type `cv`; protocol and amendments are one type `protocol` with versions). `multi_instance` (several current records allowed): IP shipment receipt, excursion, return, destruction. Read-only for everyone. |
 | `validity_rules` | `study_id`, `record_type`, `required_in study_status[]`, `validity_days`, `tier` (1–3), `needs_signoff` | Seeded from `record_types` when a study is created; CRC edits per study. `needs_signoff` is refused for shared study types, which nobody can sign (trigger `check_needs_signoff`). |
@@ -43,6 +43,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 ## Readiness views
 - `readiness_items` (security invoker): one row per required shared type and per required personal type and owner for the study's current status, plus one row per open excursion in any status. Columns: study, record type, owner, record, tier, state, lost weight. Study staff and the pharmacist see only their own personal items.
 - States, first match wins: missing, open (excursion), outdated, unsigned, expiring, ok. A record is valid through its last day; the earlier of `expires_on` and `effective_on` + `validity_days` counts, and a period without `effective_on` is outdated. A delegation entry is signed once CRC, member and PI have signed. Several current records of one type give one item with the worst state.
+- IP return and destruction, if both are required, give one item: the type in the better state, `ip_return` if they are equal (so also if both are missing).
 - `readiness_summary`: weighted figure, gap count, critical-gap flag (spec, risk weighting) through `app.study_readiness`, so every member and the CRC lead see the same values for a study.
 
 ## Internal-checks panel
@@ -52,7 +53,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 - If the PI signs readiness at the same moment as someone saves a change that would void it, the sign-off can stay active although it did not cover that change (accepted by Jon, 2026-12-23).
 
 ## Tests (pgTAP, `supabase/tests/database/`)
-One file per acceptance check, each test named with its T-number or AC name: `ac1_signup.test.sql` (T01, T02, T18), `ac2_setup.test.sql` (T15, T23, T24), `ac3_records.test.sql` (T11, T12, T13, T19), `ac4_board.test.sql` (AC4-board, AC4-weighting), `ac5_signoffs.test.sql` (T09, T10, T14, T20, T21, T22), `ac6_checks.test.sql` (T08, T16, T17), `ac7_cra.test.sql` (T03–T07), `ac8_lifecycle.test.sql` (AC8-closeout, T25). Shared fixture: invented site, two studies, one user per role, set as the caller via `request.jwt.claims`.
+One file per acceptance check, each test named with its T-number or AC name: `ac1_signup.test.sql` (T01, T02, T18), `ac2_setup.test.sql` (T15, T23, T24), `ac3_records.test.sql` (T11, T12, T13, T19), `ac4_board.test.sql` (AC4-board, AC4-weighting), `ac5_signoffs.test.sql` (T09, T10, T14, T20, T21, T22), `ac6_checks.test.sql` (T08, T16, T17), `ac7_cra.test.sql` (T03–T07), `ac8_lifecycle.test.sql` (AC8-closeout, AC8-status, T25). Shared fixture: invented site, two studies, one user per role, set as the caller via `request.jwt.claims`.
 
 ## Decisions (2026-12-21, Claude's assumptions, Jon may revise)
 1. IP excursions are a record type with `state` open/closed.
