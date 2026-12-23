@@ -12,17 +12,20 @@
 --   1. The PI may sign study readiness while gaps are open.
 --   2. The readiness sign-off is voided by a new record and by anything that changes what
 --      is required: membership added, role changed, validity rule changed, study status.
+--      Memberships count only if the old or new role needs personal records, so not for
+--      site QM and sponsor CRA.
 --   3. The CRC signs their own delegation entry as creator and member, the PI theirs as
 --      member and approver.
 --   4. The pharmacist may sign any current IP record, in any study status.
 begin;
-select plan(144);
+select plan(146);
 
 select tests.seed_northbridge();
 select tests.seed_records();
 select tests.seed_board();
 select tests.create_user('new_staff', 'Jonah Whitlock');
-update public.profiles set status = 'active' where id = tests.user_id('new_staff');
+select tests.create_user('new_cra', 'Edda Fairbourne');
+update public.profiles set status = 'active' where id in (tests.user_id('new_staff'), tests.user_id('new_cra'));
 
 -- Records to sign in NB-101, entered by the CRC. The nurse is `study_staff`.
 select tests.authenticate_as('crc');
@@ -569,6 +572,30 @@ where study_id = tests.study_id('NB-101') and user_id = tests.user_id('new_staff
 select tests.clear_authentication();
 select results_eq('active_readiness', $$values (0::bigint)$$,
   'T14 (effect): changing a member''s role voids the readiness sign-off');
+
+-- Roles without personal records change nothing that is required. The role is part of the
+-- result, so the check also proves that the membership change went through.
+update public.readiness_signoffs set voided_at = now() where study_id = tests.study_id('NB-101') and voided_at is null;
+insert into public.readiness_signoffs (study_id, signed_by) values (tests.study_id('NB-101'), tests.user_id('pi'));
+select tests.authenticate_as('crc');
+insert into public.memberships (study_id, user_id, role)
+values (tests.study_id('NB-101'), tests.user_id('new_cra'), 'sponsor_cra');
+select tests.clear_authentication();
+select results_eq(
+  $$select m.role::text, (select count(*) from public.readiness_signoffs r where r.study_id = m.study_id and r.voided_at is null)
+    from public.memberships m where m.study_id = tests.study_id('NB-101') and m.user_id = tests.user_id('new_cra')$$,
+  $$values ('sponsor_cra'::text, 1::bigint)$$,
+  'T14 (effect): adding a sponsor CRA leaves the readiness sign-off active');
+
+select tests.authenticate_as('crc');
+update public.memberships set role = 'sponsor_cra'
+where study_id = tests.study_id('NB-101') and user_id = tests.user_id('new_staff');
+select tests.clear_authentication();
+select results_eq(
+  $$select m.role::text, (select count(*) from public.readiness_signoffs r where r.study_id = m.study_id and r.voided_at is null)
+    from public.memberships m where m.study_id = tests.study_id('NB-101') and m.user_id = tests.user_id('new_staff')$$,
+  $$values ('sponsor_cra'::text, 1::bigint)$$,
+  'T14 (effect): changing a site QM to sponsor CRA leaves the readiness sign-off active');
 
 update public.readiness_signoffs set voided_at = now() where study_id = tests.study_id('NB-101') and voided_at is null;
 insert into public.readiness_signoffs (study_id, signed_by) values (tests.study_id('NB-101'), tests.user_id('pi'));
