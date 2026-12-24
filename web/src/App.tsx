@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { signOut, useAccount } from './auth/useAccount';
+import { signUpAllowed } from './lib/config';
 import { Admin } from './screens/Admin';
 import { Board } from './screens/Board';
 import { Pending } from './screens/Pending';
@@ -35,7 +36,7 @@ export function App() {
     return (
       <Routes>
         <Route path="/sign-in" element={<SignIn />} />
-        <Route path="/sign-up" element={<SignUp />} />
+        {signUpAllowed() && <Route path="/sign-up" element={<SignUp />} />}
         <Route path="*" element={<Navigate to="/sign-in" replace />} />
       </Routes>
     );

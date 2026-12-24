@@ -11,3 +11,9 @@ export function readConfig(env: Record<string, string | undefined>) {
   }
   return { url, key };
 }
+
+// Whether the app offers sign-up. It only hides the form: whether Supabase Auth accepts new
+// accounts is a setting of the project, and new accounts stay pending until approved.
+export function signUpAllowed() {
+  return import.meta.env.VITE_ALLOW_SIGNUP === 'true';
+}

@@ -23,6 +23,7 @@ function openApp(path: string, profile: Profile | null) {
 
 beforeEach(resetFake);
 afterEach(cleanup);
+afterEach(() => vi.unstubAllEnvs());
 
 test('AC1: pending user sees the pending page and no navigation', async () => {
   openApp('/board', { id: 'u1', display_name: 'Sam Okafor', status: 'pending', is_crc_lead: false });
@@ -33,6 +34,7 @@ test('AC1: pending user sees the pending page and no navigation', async () => {
 });
 
 test('AC1: sign-up without a display name is refused and sends nothing; with a name it sends the trimmed name', async () => {
+  vi.stubEnv('VITE_ALLOW_SIGNUP', 'true');
   const user = userEvent.setup();
   openApp('/sign-up', null);
 
@@ -55,6 +57,34 @@ test('AC1: sign-up without a display name is refused and sends nothing; with a n
     password: 'invented-password',
     options: { data: { display_name: 'Elin Brandvold' } },
   });
+});
+
+// Stubbed in every case, also as unset: Vitest reads the developer's own web/.env.local.
+test.each([
+  ['unset', undefined],
+  ['"false"', 'false'],
+  ['"TRUE", not exactly "true"', 'TRUE'],
+])('AC1: sign-up link and form are hidden when VITE_ALLOW_SIGNUP is %s', async (_case, value) => {
+  vi.stubEnv('VITE_ALLOW_SIGNUP', value);
+
+  openApp('/sign-in', null);
+  expect(await screen.findByRole('heading', { name: 'Sign in to SiteReady' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Create an account' })).toBeNull();
+  cleanup();
+
+  // The address typed by hand leads to sign-in.
+  openApp('/sign-up', null);
+  expect(await screen.findByRole('heading', { name: 'Sign in to SiteReady' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
+});
+
+test('AC1: sign-up link and form are shown when VITE_ALLOW_SIGNUP is "true"', async () => {
+  vi.stubEnv('VITE_ALLOW_SIGNUP', 'true');
+  const user = userEvent.setup();
+  openApp('/sign-in', null);
+
+  await user.click(await screen.findByRole('link', { name: 'Create an account' }));
+  expect(await screen.findByRole('button', { name: 'Create account' })).toBeTruthy();
 });
 
 test('AC1: active CRC lead sees the navigation for the four screens', async () => {
