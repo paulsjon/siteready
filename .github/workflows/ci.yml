@@ -36,6 +36,9 @@ jobs:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # Guards of the demo data script, with the Node version set up above. No dependencies.
+      - run: node --test scripts/
+        working-directory: .
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

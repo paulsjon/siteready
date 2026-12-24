@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
+import { signUpAllowed } from '../lib/config';
 import { supabase } from '../lib/supabase';
 
 export function SignIn() {
@@ -35,7 +36,7 @@ export function SignIn() {
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy}>Sign in</button>
       </form>
-      <p>No account yet? <Link to="/sign-up">Create an account</Link></p>
+      {signUpAllowed() && <p>No account yet? <Link to="/sign-up">Create an account</Link></p>}
     </main>
   );
 }
