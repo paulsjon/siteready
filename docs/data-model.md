@@ -43,6 +43,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 - Internal checks and the panel view: `app.can_see_internal(study)` only.
 - Writes: per access matrix; every write policy also requires `not app.is_archived(study)` (T25).
 - `sponsor_cra`: select policies only (T05, T06).
+- `service_role` (secret key) bypasses RLS, so its grants are its only limit: select on `studies.code`, `record_types.code` and `profiles.id`, update of `profiles.status` and `is_crc_lead`, execute on `app.is_crc_lead()`; nothing else in `public` and `app`, and nothing by default on new objects. That is what `scripts/seed-demo.mjs` needs (T18).
 
 ## Readiness views
 - `readiness_items` (security invoker): one row per required shared type and per required personal type and owner for the study's current status, plus one row per open excursion in any status. Columns: study, record type, owner, record, tier, state, lost weight. Study staff and the pharmacist see only their own personal items.
@@ -58,7 +59,7 @@ Implements `spec.md` (final) and `access-matrix.md` (draft 4) in Postgres (Supab
 - No member removal in v1: a member cannot be taken out of a study, and a CRC's role cannot be changed; a second CRC can be added (accepted by Jon, 2026-12-23).
 
 ## Tests (pgTAP, `supabase/tests/database/`)
-One file per acceptance check, each test named with its T-number or AC name: `ac1_signup.test.sql`, `ac1_pending_users.test.sql` and `ac1_first_lead.test.sql` (T01, T02, T18), `ac2_setup.test.sql` (T15, T23, T24), `ac3_records.test.sql` (T11, T12, T13, T19), `ac4_board.test.sql` (AC4-board, AC4-weighting), `ac5_signoffs.test.sql` (T09, T10, T14, T20, T21, T22), `ac6_checks.test.sql` (T08, T16, T17), `ac7_cra.test.sql` (T03–T07), `ac8_lifecycle.test.sql` (AC8-closeout, AC8-status, T25). In addition `team_names.test.sql` (NAMES: who reads whose name). Shared fixture: invented site, two studies, one user per role, set as the caller via `request.jwt.claims`.
+One file per acceptance check, each test named with its T-number or AC name: `ac1_signup.test.sql`, `ac1_pending_users.test.sql`, `ac1_first_lead.test.sql` and `ac1_service_role.test.sql` (T01, T02, T18), `ac2_setup.test.sql` (T15, T23, T24), `ac3_records.test.sql` (T11, T12, T13, T19), `ac4_board.test.sql` (AC4-board, AC4-weighting), `ac5_signoffs.test.sql` (T09, T10, T14, T20, T21, T22), `ac6_checks.test.sql` (T08, T16, T17), `ac7_cra.test.sql` (T03–T07), `ac8_lifecycle.test.sql` (AC8-closeout, AC8-status, T25). In addition `team_names.test.sql` (NAMES: who reads whose name). Shared fixture: invented site, two studies, one user per role, set as the caller via `request.jwt.claims`.
 
 ## Decisions (2026-12-21, Claude's assumptions, Jon may revise)
 1. IP excursions are a record type with `state` open/closed.
