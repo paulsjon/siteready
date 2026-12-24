@@ -82,3 +82,11 @@ Only for a project that holds nothing but demo data: step 1 empties all studies,
 3. Apply the migrations again: `supabase db push --remote`, without the seed file.
 4. Turn off new sign-ups again, and build the web app with the URL and publishable key of the new project.
 5. Run the script with the new URL and a new secret key.
+
+## Live demo
+
+https://siteready.paulsjon.workers.dev
+
+- Frontend: Cloudflare Workers static assets, built from main (web/wrangler.jsonc). Database and Auth: hosted Supabase, Frankfurt.
+- Invented demo data only, created with scripts/seed-demo.mjs. Self sign-up is turned off.
+- Demo sign-in details are given with the submission, not in this repository.
