@@ -1,0 +1,25 @@
+name: Keep-alive
+# Supabase pauses a free project after about a week without activity. Set-up: README.md, "Keep-alive".
+on:
+  schedule:
+    # Every 8 hours (UTC), away from the full hour, when GitHub is busiest.
+    - cron: '23 */8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  keepalive:
+    # A manual run could choose another branch; the password is for the default branch only.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+      - run: node scripts/keepalive.mjs
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          KEEPALIVE_CRA_PASSWORD: ${{ secrets.KEEPALIVE_CRA_PASSWORD }}

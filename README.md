@@ -23,7 +23,7 @@ The password is public and only for the database on your computer. `supabase/see
 
 The app offers sign-up only if `VITE_ALLOW_SIGNUP` is exactly `true` when it is built or started. To try sign-up locally, add `VITE_ALLOW_SIGNUP=true` to `web/.env.local`.
 
-Tests: `supabase test db` for the access rules; in `web/`, `npm test` for the app; `node --test scripts/` for the demo data script.
+Tests: `supabase test db` for the access rules; in `web/`, `npm test` for the app; `node --test scripts/` for the demo data and keep-alive scripts.
 
 ## Demo data in a hosted project
 
@@ -90,3 +90,19 @@ https://siteready.paulsjon.workers.dev
 - Frontend: Cloudflare Workers static assets, built from main (web/wrangler.jsonc). Database and Auth: hosted Supabase, Frankfurt.
 - Invented demo data only, created with scripts/seed-demo.mjs. Self sign-up is turned off.
 - Demo sign-in details are given with the submission, not in this repository.
+
+## Keep-alive
+
+Supabase pauses a free project after about a week without activity. Every 8 hours, `.github/workflows/keepalive.yml` runs `scripts/keepalive.mjs`: it signs in as the read-only sponsor CRA and reads one record type through the normal API. The job fails if the sign-in or the read is refused, or if no row comes back.
+
+Set-up, once, in the project folder:
+
+1. `gh variable set SUPABASE_URL --body https://<project-ref>.supabase.co`
+2. `gh variable set SUPABASE_PUBLISHABLE_KEY --body <publishable key>`. Address and publishable key are public, the web app contains them. Never use the secret key.
+3. `gh secret set KEEPALIVE_CRA_PASSWORD`, then paste the password of `sponsor-cra` when asked. The input is hidden; do not use `--body`, which puts it in the shell history.
+4. Once the workflow is on `main`: `gh workflow run keepalive.yml`, then check the run in the Actions tab.
+
+Set the secret again whenever that password changes, for example after seeding again.
+
+- GitHub disables scheduled workflows in a public repository after 60 days without repository activity. Turn it on again with `gh workflow enable keepalive.yml`.
+- Supabase does not guarantee that a few requests a day prevent a pause. If its warning email arrives, open the project in the dashboard. A paused project is restored there too.
