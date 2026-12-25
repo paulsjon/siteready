@@ -11,3 +11,8 @@ Taken unchanged from `05-preferences-sealed.md` (sealed 2026-12-20, before Jon a
 | 6 | Host and CI settings, .env ignored, push protection, gitleaks | Keeps the only real secret (service key) out of git twice over. |
 | 7 | Self-hosted Supabase via Docker Compose on a site server | Same schema, rules and client on site. |
 | 8 | Trunk-based, branch and PR per slice, protected main, required checks | Main always green; slice-sized reviews. |
+
+## Deviations
+The table above stays as sealed. What was built differently:
+
+- **No. 4, Cloudflare Pages:** the app is deployed as a Cloudflare Worker with static assets (`web/wrangler.jsonc`), because the Cloudflare dashboard no longer offers a Git flow for Pages. The reasons still hold: same free tier, and a preview per pull request through Workers Builds.

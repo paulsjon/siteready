@@ -83,6 +83,23 @@ Only for a project that holds nothing but demo data: step 1 empties all studies,
 4. Turn off new sign-ups again, and build the web app with the URL and publishable key of the new project.
 5. Run the script with the new URL and a new secret key.
 
+## Security
+
+Who may see and change what is defined in the [access matrix](docs/access-matrix.md) and enforced in the database, not in the app.
+
+- **Row level security** is on for every table, and views run with the rights of the caller. `ac1_security_defaults.test.sql` fails if a later migration breaks this.
+- **Keys:** only the publishable key reaches the browser. A secret key is needed only to create the demo data and is to be deleted right after ([steps](#demo-data-in-a-hosted-project)).
+- **Least privilege for `service_role`:** the secret key bypasses row level security, so its rights are cut down to the few columns the demo data script needs.
+- **Hosted demo:** self sign-up is turned off, and all data is invented.
+- **Secret scanning:** gitleaks runs before every commit and in CI, and GitHub push protection is on. Turn the commit hook on once per clone: `git config core.hooksPath .githooks`.
+- **Branch protection:** `main` changes only through a pull request with green `secret-scan`, `db-tests` and `web` checks. Force pushes and deletion are blocked.
+- **Keep-alive:** the password of the read-only sponsor CRA is stored only as a GitHub Actions secret, see [Keep-alive](#keep-alive).
+
+Two warnings of the Supabase security advisor are accepted:
+
+- **Signed-in users can execute `pending_users()`, a `security definer` function:** by design. It returns rows only to the active CRC lead, who needs them to approve sign-ups.
+- **Leaked-password protection is off:** it needs the Pro plan. Sign-up is off and the demo passwords are random.
+
 ## Live demo
 
 https://siteready.paulsjon.workers.dev
